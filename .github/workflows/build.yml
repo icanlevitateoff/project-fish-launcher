@@ -1,0 +1,109 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev mingw-w64 \
+            rpm desktop-file-utils 7zip unrar
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Check the code
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build
+        run: packaging/build.sh
+      - name: Test the downloader
+        run: tools/downloader/build/venv/bin/python tools/downloader/test_fish_legendary.py build/tools/fish-legendary
+      - name: Pack the deb, rpm and AppImage
+        run: packaging/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fish-launcher-linux
+          path: |
+            packaging/arch/PKGBUILD
+            dist/fish-launcher-linux-x64.*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tools
+          path: |
+            build/tools/fish-broker.exe
+            build/tools/sinum.dll
+          if-no-files-found: error
+
+  linux-packages:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Directly on the machine, since containers can't load AppArmor profiles
+          - { system: '', package: deb }
+          - { system: 'debian:13', package: deb }
+          - { system: 'fedora:latest', package: rpm }
+          - { system: 'fedora:latest', package: AppImage }
+    name: Install the ${{ matrix.package }} on ${{ matrix.system || 'ubuntu:24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fish-launcher-linux }
+      - name: Install and start it
+        env:
+          SYSTEM: ${{ matrix.system }}
+          PACKAGE: dist/fish-launcher-linux-x64.${{ matrix.package }}
+        run: |
+          chmod +x "$PACKAGE"
+          if [ -n "$SYSTEM" ]; then
+            docker run --rm -v "$PWD:/src" -w /src "$SYSTEM" packaging/test_package.sh "$PACKAGE"
+          else
+            sudo packaging/test_package.sh "$PACKAGE"
+          fi
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-tools, path: build/tools }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Build
+        run: |
+          packaging/tools.sh
+          flutter build windows --release --dart-define=FISH_COMMIT="${GITHUB_SHA::7}"
+          cp -r build/tools build/windows/x64/runner/Release/tools
+      - name: Test the downloader
+        run: tools/downloader/build/venv/Scripts/python tools/downloader/test_fish_legendary.py build/tools/fish-legendary.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fish-launcher-windows-x64
+          path: build/windows/x64/runner/Release
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Project FISH Launcher
+Comment=Play and host Fortnite private servers through GE-Proton
+Exec=fish-launcher
+Icon=fish-launcher
+Terminal=false
+Categories=Game;
+StartupWMClass=xyz.icanlevitate.FishLauncher

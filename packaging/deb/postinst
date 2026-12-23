@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# Ubuntu 24.04 and later don't let programs create user namespaces, which the Steam Linux Runtime needs, unless an
+# AppArmor profile allows it. apparmor-profiles has one for bubblewrap that is off by default: turn it on, as
+# umu-launcher's own package does.
+profile=/usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+link=/etc/apparmor.d/bwrap-userns-restrict-fish-launcher
+if [ "$1" = configure ] && [ -f "$profile" ] && [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+  others="$(find /etc/apparmor.d -maxdepth 1 -name 'bwrap-userns-restrict*' ! -name "$(basename "$link")")"
+  if [ -z "$others" ]; then
+    ln -sf "$profile" "$link"
+    apparmor_parser -r "$link" || echo "fish-launcher: cannot load $link, restart to apply it" >&2
+  fi
+fi

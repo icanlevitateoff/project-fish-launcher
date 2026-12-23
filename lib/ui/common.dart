@@ -1,0 +1,187 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/settings.dart';
+import 'theme.dart';
+
+/// A page with its title, and actions on the right of it
+class PageFrame extends StatelessWidget {
+  final String title;
+  final List<Widget> actions;
+  final Widget child;
+
+  const PageFrame({super.key, required this.title, this.actions = const [], required this.child});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+            height: 48,
+            child: Row(spacing: 10, children: [
+              Expanded(child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.headlineLarge))),
+              ...actions
+            ])),
+        const SizedBox(height: 20),
+        Expanded(child: child)
+      ]));
+}
+
+/// A group of settings under one heading
+class Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const Section({super.key, required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.only(bottom: 32),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 18, children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ...children
+      ]));
+}
+
+class Labeled extends StatelessWidget {
+  final String label;
+  final String? help;
+  final Widget child;
+
+  const Labeled({super.key, required this.label, this.help, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 6, children: [
+        Text(label, style: Theme.of(context).textTheme.titleMedium),
+        child,
+        if (help != null) Text(help!, style: Theme.of(context).textTheme.bodySmall)
+      ]);
+}
+
+/// A text field that saves to a setting while typing
+class SettingField extends StatefulWidget {
+  final String label, name, fallback;
+  final String? help, hint;
+  final Widget? action;
+
+  const SettingField(this.name, {super.key, required this.label, this.fallback = "", this.help, this.hint, this.action});
+
+  @override
+  State<SettingField> createState() => _SettingFieldState();
+}
+
+class _SettingFieldState extends State<SettingField> {
+  late final _text = TextEditingController(text: Settings.instance.get(widget.name, widget.fallback));
+
+  @override
+  void initState() {
+    super.initState();
+    Settings.instance.addListener(_refresh);
+  }
+
+  void _refresh() {
+    final value = Settings.instance.get(widget.name, widget.fallback);
+    if (value != _text.text) _text.text = value;
+  }
+
+  @override
+  void dispose() {
+    Settings.instance.removeListener(_refresh);
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Labeled(
+      label: widget.label,
+      help: widget.help,
+      child: Row(spacing: 10, children: [
+        Expanded(
+            child: Semantics(
+                label: widget.label,
+                child: TextField(
+                    controller: _text,
+                    decoration: InputDecoration(hintText: widget.hint),
+                    onChanged: (value) => Settings.instance.set(widget.name, value)))),
+        ?widget.action
+      ]));
+}
+
+class SettingSwitch extends StatelessWidget {
+  final String label, name;
+  final bool fallback;
+  final String? help;
+
+  const SettingSwitch(this.name, {super.key, required this.label, this.fallback = false, this.help});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Settings.instance,
+      builder: (context, _) {
+        final value = Settings.instance.get(name, fallback);
+        return MergeSemantics(
+            child: InkWell(
+                canRequestFocus: false,
+                onTap: () => Settings.instance.set(name, !value),
+                child: Row(spacing: 16, children: [
+                  Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(label, style: Theme.of(context).textTheme.titleMedium),
+                    if (help != null) Text(help!, style: Theme.of(context).textTheme.bodySmall)
+                  ])),
+                  Switch(value: value, onChanged: (value) => Settings.instance.set(name, value))
+                ])));
+      });
+}
+
+/// Two or three options side by side
+class Choice<T> extends StatelessWidget {
+  final Map<T, String> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  const Choice({super.key, required this.options, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(spacing: 8, children: [
+      for (final MapEntry(:key, value: label) in options.entries)
+        Expanded(
+            child: Semantics(
+                inMutuallyExclusiveGroup: true,
+                checked: key == value,
+                child: OutlinedButton(
+                    style: key == value
+                        ? ButtonStyle(
+                            backgroundColor: WidgetStatePropertyAll(p.highContrast ? p.accent : p.field),
+                            foregroundColor: WidgetStatePropertyAll(p.highContrast ? p.onAccent : p.text),
+                            side: WidgetStatePropertyAll(BorderSide(color: p.mark, width: 2)))
+                        : null,
+                    onPressed: () => onChanged(key),
+                    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))))
+    ]);
+  }
+}
+
+/// A coloured dot with words next to it, so the colour is never the only sign
+class StatusLine extends StatelessWidget {
+  final String text;
+  final bool? good;
+
+  const StatusLine(this.text, {super.key, this.good});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final color = good == null ? p.quiet : good! ? p.good : p.bad;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+      Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(good == null ? Icons.circle_outlined : good! ? Icons.check_circle : Icons.error, size: 18, color: color)),
+      Expanded(child: Text(text, maxLines: 6, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: good == false ? p.bad : null)))
+    ]);
+  }
+}
+
+void showNotice(BuildContext context, String text) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, width: 480));
