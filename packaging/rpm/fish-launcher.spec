@@ -3,7 +3,7 @@ Name:           fish-launcher
 Version:        %{launcher_version}
 Release:        1
 Summary:        Project FISH Launcher for Fortnite private servers
-License:        Custom
+License:        GPL-3.0-or-later
 URL:            https://github.com/icanlevitateoff/project-fish-launcher
 
 # The files are already built: no stripping (it breaks fish-legendary) and no generated dependencies

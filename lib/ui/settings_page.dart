@@ -56,7 +56,7 @@ class SettingsPage extends StatelessWidget {
                             onPressed: () => launchUrl(Uri.directory(dataDirectory.path)), child: const Text("Open the launcher's folder")))
                   ]),
                   Section(title: "About", children: [
-                    const Text("Project FISH Launcher $kVersion ($kCommit)"),
+                    const Text("Project FISH Launcher $kVersion ($kCommit)\nFree software under the GPL-3.0. The source is on GitHub."),
                     Align(
                         alignment: Alignment.centerLeft,
                         child: OutlinedButton(onPressed: () => showCredits(context), child: const Text("Credits")))

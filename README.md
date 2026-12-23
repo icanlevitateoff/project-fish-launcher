@@ -25,4 +25,9 @@ While working on the interface, run `packaging/tools.sh` once and then
 - `native/auth`: the DLL that signs the game in to the backend (a fork of Sinum).
 - `tools/downloader`: downloads from Epic's servers, using Legendary.
 
+## License
+
+Copyright (C) 2026 FISH. GPL-3.0-or-later, see [LICENSE](LICENSE). `native/auth` is a fork of Sinum and keeps
+[its own license](native/auth/LICENSE.Sinum); the fonts are under the [Open Font License](fonts/OFL.txt).
+
 Not made or endorsed by Epic Games. Fortnite and its pictures belong to Epic Games.

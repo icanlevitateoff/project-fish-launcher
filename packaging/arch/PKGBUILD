@@ -13,7 +13,7 @@ epoch=1
 pkgdesc="Project FISH Launcher for Fortnite private servers, running the game through GE-Proton in the Steam Linux Runtime"
 arch=('x86_64')
 url="https://github.com/icanlevitateoff/project-fish-launcher"
-license=('custom')
+license=('GPL-3.0-or-later')
 depends=(
   'gtk3'
   'umu-launcher'   # runs GE-Proton inside the Steam Linux Runtime (sniper)

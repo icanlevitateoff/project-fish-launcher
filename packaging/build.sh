@@ -16,6 +16,6 @@ rm -rf "$stage"
 mkdir -p "$stage"
 cp -r build/linux/x64/release/bundle/. "$stage/"
 cp -r build/tools "$stage/tools"
-cp packaging/fish-launcher.desktop packaging/fish-launcher.png "$stage/"
+cp packaging/fish-launcher.desktop packaging/fish-launcher.png LICENSE "$stage/"
 tar -C dist -czf dist/fish-launcher-linux-x64.tar.gz fish-launcher
 echo "Built dist/fish-launcher-linux-x64.tar.gz ($commit)"
