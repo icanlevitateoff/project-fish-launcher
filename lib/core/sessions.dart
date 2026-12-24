@@ -320,7 +320,7 @@ class Session extends ChangeNotifier {
 /// The part before the @ is the player's name in the game
 String _accountName(String name) {
   final clean = name.trim().replaceAll(RegExp(r'[\s@"]+'), "_");
-  return clean.isEmpty ? "Player" : clean;
+  return clean.isEmpty ? kDefaultPlayerName : clean;
 }
 
 /// Whether something on this computer has the game server's UDP port open

@@ -8,6 +8,9 @@ import 'broker.dart';
 import 'files.dart';
 import 'log.dart';
 
+/// In the game, for players who didn't choose a name
+const String kDefaultPlayerName = "ProjectFISH";
+
 /// Every setting, saved as one JSON file
 class Settings extends ChangeNotifier {
   static final Settings instance = Settings._();
@@ -58,7 +61,7 @@ class Settings extends ChangeNotifier {
   /// Only the Konami code turns this on
   bool get wingdings => get("wingdings", false);
 
-  String get playerName => get("player_name", "Player");
+  String get playerName => get("player_name", kDefaultPlayerName);
 
   /// "server" also starts a game server here, "join" connects to someone else's
   bool get joinServer => get("play_mode", "local") == "join";

@@ -332,7 +332,7 @@ class LaunchPanel extends StatelessWidget {
               const SettingField("server_address", label: "Server address", hint: "Example: 203.0.113.7:7777"),
               const SizedBox(height: 18),
             ],
-            const SettingField("player_name", label: "Your name", fallback: "Player"),
+            const SettingField("player_name", label: "Your name", fallback: kDefaultPlayerName),
             const SizedBox(height: 18),
             const SettingField("play_arguments",
                 label: "Launch options", hint: "Example: -windowed", help: "Added to the game's command line. Leave empty if unsure."),
