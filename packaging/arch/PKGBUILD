@@ -3,6 +3,7 @@
 # Uses the tarball made by packaging/build.sh (or the "fish-launcher-linux-x64"
 # artifact of the Linux GitHub Actions build): put it next to this file, then
 #   makepkg -si
+# The PKGBUILD attached to a release downloads that release's tarball by itself (made by for_release.sh).
 pkgname=fish-launcher
 # The launcher's version without the dash, which pacman doesn't allow: 1.0.0-a1 is 1.0.0a1
 # (pacman sorts 1.0.0a1 < 1.0.0a2 < 1.0.0b1 < 1.0.0)

@@ -108,3 +108,49 @@ jobs:
           name: fish-launcher-windows-x64
           path: build/windows/x64/runner/Release
           if-no-files-found: error
+
+  release:
+    # Publishing the draft makes the tag. After that, the next draft comes with the next version.
+    if: github.event_name == 'push'
+    needs: [linux, linux-packages, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look up the version and its release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^version: //p' pubspec.yaml)"
+          grep -qxF "pkgver=${version//-/}" packaging/arch/PKGBUILD
+          state="$(gh release list --limit 100 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"$version\") | if .isDraft then \"draft\" else \"published\" end")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "state=${state:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.state != 'published'
+        with: { name: fish-launcher-linux, path: linux }
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.state != 'published'
+        with: { name: fish-launcher-windows-x64, path: windows/fish-launcher }
+      - name: Make or update the draft release
+        if: steps.version.outputs.state != 'published'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          STATE: ${{ steps.version.outputs.state }}
+        run: |
+          mkdir release
+          mv linux/dist/fish-launcher-linux-x64.* release/
+          (cd windows && zip -qr ../release/fish-launcher-windows-x64.zip fish-launcher)
+          packaging/arch/for_release.sh "$VERSION" release/fish-launcher-linux-x64.tar.gz > release/PKGBUILD
+          if [ "$STATE" = none ]; then
+            gh release create "$VERSION" --target "$GITHUB_SHA" --draft --prerelease \
+              --title "Project FISH Launcher $VERSION" --notes "" release/*
+          else
+            gh release edit "$VERSION" --target "$GITHUB_SHA"
+            gh release upload "$VERSION" --clobber release/*
+          fi

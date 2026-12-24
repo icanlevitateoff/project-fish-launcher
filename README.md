@@ -10,6 +10,16 @@ Runtime.
 
 `fish-launcher --help` lists the command line options.
 
+## Install it
+
+Everything is on the [releases page](https://github.com/icanlevitateoff/project-fish-launcher/releases).
+
+- **Arch, CachyOS**: put the `PKGBUILD` in an empty folder and run `makepkg -si` there. `umu-launcher` is in the
+  `multilib` repository.
+- **Debian, Ubuntu, Fedora**: the deb or rpm.
+- **Other Linux systems**: the AppImage.
+- **Windows**: unpack the zip and start `fish-launcher.exe`.
+
 ## Build it
 
 `packaging/build.sh` builds the Linux version and says what it needs. `packaging/package.sh` makes the deb, rpm and
