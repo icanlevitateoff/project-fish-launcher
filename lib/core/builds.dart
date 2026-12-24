@@ -53,7 +53,8 @@ int compareVersions(String first, String second) {
 enum BuildOrder {
   oldest("Oldest version first"),
   newest("Newest version first"),
-  played("Most played first");
+  played("Most played first"),
+  custom("Your own order");
 
   final String label;
 
@@ -69,7 +70,35 @@ enum BuildOrder {
         newest => (a, b) => version(b, a),
         // Among the ones played equally often, such as never, the newest comes first
         played => (a, b) => a.plays != b.plays ? b.plays.compareTo(a.plays) : version(b, a),
+        custom => _byPlace(version),
       });
+  }
+
+  /// Versions that were never moved come last
+  static int Function(Build, Build) _byPlace(int Function(Build, Build) otherwise) {
+    final places = {for (final (index, directory) in _places.indexed) directory: index};
+    int place(Build build) => places[build.directory] ?? places.length;
+    return (a, b) => place(a) != place(b) ? place(a).compareTo(place(b)) : otherwise(a, b);
+  }
+
+  static List<String> get _places => Settings.instance.get<List>("play_places", const []).whereType<String>().toList();
+
+  /// Shows [builds] in this order from now on. The player's own order begins as the one that was shown before it.
+  void choose(List<Build> builds) {
+    if (this == custom && _places.isEmpty) _keep(current.sort(builds));
+    Settings.instance.set("play_order", name);
+  }
+
+  static void _keep(List<Build> builds) =>
+      Settings.instance.set("play_places", [for (final build in builds) build.directory]);
+
+  /// Puts [build] in the place of [target], and the ones between them one place closer to where it was
+  static void move(List<Build> builds, Build build, Build target) {
+    final order = custom.sort(builds);
+    int place(Build wanted) => order.indexWhere((other) => other.directory == wanted.directory);
+    final from = place(build), to = place(target);
+    if (from == -1 || to == -1 || from == to) return;
+    _keep(order..insert(to, order.removeAt(from)));
   }
 }
 

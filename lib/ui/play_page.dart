@@ -29,7 +29,7 @@ class PlayPage extends StatelessWidget {
               child: PageFrame(
                   title: "Play",
                   actions: [
-                    if (builds.length > 1) _OrderMenu(order),
+                    if (builds.length > 1) _OrderMenu(order, builds),
                     OutlinedButton.icon(
                         onPressed: () => addFolder(context),
                         icon: const Icon(Icons.create_new_folder_outlined, size: 20),
@@ -42,10 +42,15 @@ class PlayPage extends StatelessWidget {
                           count: builds.length,
                           builder: (context, index) {
                             final build = builds[index];
-                            return _BuildCard(build,
+                            final card = _BuildCard(build,
                                 key: ValueKey(build.directory),
                                 selected: build == selected,
-                                note: order == BuildOrder.played ? _plays(build.plays) : null);
+                                note: order == BuildOrder.played ? _plays(build.plays) : null,
+                                before: order == BuildOrder.custom && index > 0 ? builds[index - 1] : null,
+                                after: order == BuildOrder.custom ? builds.elementAtOrNull(index + 1) : null);
+                            return order == BuildOrder.custom
+                                ? _Movable(build, index: index, key: ValueKey(build.directory), child: card)
+                                : card;
                           }))),
           if (selected != null) LaunchPanel(selected)
         ]);
@@ -68,8 +73,9 @@ String _plays(int count) => switch (count) { 0 => "Not played yet", 1 => "Played
 
 class _OrderMenu extends StatelessWidget {
   final BuildOrder order;
+  final List<Build> builds;
 
-  const _OrderMenu(this.order);
+  const _OrderMenu(this.order, this.builds);
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
@@ -78,7 +84,7 @@ class _OrderMenu extends StatelessWidget {
           RadioMenuButton(
               value: option,
               groupValue: order,
-              onChanged: (_) => Settings.instance.set("play_order", option.name),
+              onChanged: (_) => option.choose(builds),
               child: Text(option.label))
       ],
       builder: (context, menu, _) {
@@ -116,12 +122,94 @@ class _Empty extends StatelessWidget {
           ])));
 }
 
+/// A card that can be dragged onto another one to take its place
+class _Movable extends StatefulWidget {
+  final Build build_;
+  final int index;
+  final Widget child;
+
+  const _Movable(this.build_, {super.key, required this.index, required this.child});
+
+  @override
+  State<_Movable> createState() => _MovableState();
+}
+
+class _MovableState extends State<_Movable> with AutomaticKeepAliveClientMixin {
+  static const _dragScale = 0.6;
+
+  EdgeDraggingAutoScroller? _scroller;
+
+  // Otherwise the drag would lose its card once that scrolls out of view
+  @override
+  bool get wantKeepAlive => _scroller != null;
+
+  void _start() {
+    _scroller = EdgeDraggingAutoScroller(Scrollable.of(context), velocityScalar: 30);
+    updateKeepAlive();
+  }
+
+  void _end() {
+    _scroller?.stopAutoScroll();
+    _scroller = null;
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    _scroller?.stopAutoScroll();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return LayoutBuilder(
+        builder: (context, size) => DragTarget<(Build, int)>(
+            onWillAcceptWithDetails: (details) => details.data.$1 != widget.build_,
+            onAcceptWithDetails: (details) => BuildOrder.move(Library.instance.builds, details.data.$1, widget.build_),
+            builder: (context, dragged, _) => Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+                  Draggable<(Build, int)>(
+                      data: (widget.build_, widget.index),
+                      maxSimultaneousDrags: 1,
+                      onDragStarted: _start,
+                      onDragUpdate: (details) => _scroller?.startAutoScrollIfNecessary(
+                          Rect.fromCenter(center: details.globalPosition, width: 1, height: 120)),
+                      onDragEnd: (_) => _end(),
+                      // Smaller, so that it doesn't hide where it will go
+                      dragAnchorStrategy: (card, context, position) => childDragAnchorStrategy(card, context, position) * _dragScale,
+                      feedback: SizedBox(
+                          width: size.maxWidth * _dragScale,
+                          height: size.maxHeight * _dragScale,
+                          child: FittedBox(
+                              child: SizedBox(
+                                  width: size.maxWidth,
+                                  height: size.maxHeight,
+                                  child: Material(type: MaterialType.transparency, child: widget.child)))),
+                      childWhenDragging: Opacity(opacity: 0.3, child: widget.child),
+                      child: widget.child),
+                  // The side it will end up on
+                  if (dragged.firstOrNull case (_, final from))
+                    Positioned(
+                        top: 0,
+                        bottom: 0,
+                        width: 8,
+                        left: from > widget.index ? -4 : null,
+                        right: from < widget.index ? -4 : null,
+                        child: DecoratedBox(
+                            decoration: BoxDecoration(color: context.palette.mark, borderRadius: BorderRadius.circular(4))))
+                ])));
+  }
+}
+
 class _BuildCard extends StatelessWidget {
   final Build build_;
   final bool selected;
   final String? note;
 
-  const _BuildCard(this.build_, {super.key, required this.selected, this.note});
+  /// The neighbours in the player's own order
+  final Build? before, after;
+
+  const _BuildCard(this.build_, {super.key, required this.selected, this.note, this.before, this.after});
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
@@ -134,14 +222,19 @@ class _BuildCard extends StatelessWidget {
               Cover(version: build_.version, build: build_),
               CoverLabel(build_.version, note: note),
             ]))),
-        Positioned(top: 8, right: 8, child: _BuildMenu(build_))
+        Positioned(top: 8, right: 8, child: _BuildMenu(build_, before: before, after: after))
       ]);
 }
 
 class _BuildMenu extends StatelessWidget {
   final Build build_;
+  final Build? before, after;
 
-  const _BuildMenu(this.build_);
+  const _BuildMenu(this.build_, {this.before, this.after});
+
+  /// The same as dragging, for the keyboard and screen readers
+  PopupMenuItem<VoidCallback> _move(String label, Build target) =>
+      PopupMenuItem(value: () => BuildOrder.move(Library.instance.builds, build_, target), child: Text(label));
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
@@ -153,6 +246,8 @@ class _BuildMenu extends StatelessWidget {
           icon: const Icon(Icons.more_horiz, color: Colors.white, size: 20),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
+                if (before != null) _move("Move back", before!),
+                if (after != null) _move("Move forward", after!),
                 PopupMenuItem(value: () => launchUrl(Uri.directory(build_.directory)), child: const Text("Open folder")),
                 PopupMenuItem(value: _pickPicture, child: const Text("Change picture")),
                 if (build_.picture != null)
