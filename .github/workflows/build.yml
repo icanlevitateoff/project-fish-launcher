@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
+    # Makes a draft release
+    tags: ['*']
   pull_request:
   workflow_dispatch:
 
@@ -108,3 +110,31 @@ jobs:
           name: fish-launcher-windows-x64
           path: build/windows/x64/runner/Release
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, linux-packages, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag is the launcher's version
+        run: |
+          grep -qxF "version: $GITHUB_REF_NAME" pubspec.yaml
+          grep -qxF "pkgver=${GITHUB_REF_NAME//-/}" packaging/arch/PKGBUILD
+      - uses: actions/download-artifact@v4
+        with: { name: fish-launcher-linux, path: linux }
+      - uses: actions/download-artifact@v4
+        with: { name: fish-launcher-windows-x64, path: windows/fish-launcher }
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir release
+          mv linux/dist/fish-launcher-linux-x64.* release/
+          (cd windows && zip -qr ../release/fish-launcher-windows-x64.zip fish-launcher)
+          packaging/arch/for_release.sh "$GITHUB_REF_NAME" release/fish-launcher-linux-x64.tar.gz > release/PKGBUILD
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease \
+            --title "Project FISH Launcher $GITHUB_REF_NAME" --notes "" release/*
