@@ -27,7 +27,7 @@ While working on the interface, run `packaging/tools.sh` once and then
 
 ## License
 
-Copyright (C) 2026 FISH. GPL-3.0-or-later, see [LICENSE](LICENSE). `native/auth` is a fork of Sinum and keeps
+Copyright (C) 2026 IcanLevitate and the FishMP Contributors. GPL-3.0-or-later, see [LICENSE](LICENSE). `native/auth` is a fork of Sinum and keeps
 [its own license](native/auth/LICENSE.Sinum); the fonts are under the Open Font License ([Barlow](fonts/OFL.txt), [FISH Dings](fonts/OFL-FishDings.txt)).
 
 Not made or endorsed by Epic Games. Fortnite and its pictures belong to Epic Games.
