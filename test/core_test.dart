@@ -5,6 +5,7 @@ import 'package:fish_launcher/core/backend.dart';
 import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
+import 'package:fish_launcher/core/game_settings.dart';
 import 'package:fish_launcher/core/sessions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
@@ -58,6 +59,19 @@ void main() {
     final changed = setIniValues(ini, "GameServer", {"ip": "203.0.113.7", "port": "7000"});
     expect(changed, "# note\n[GameServer]\nip=203.0.113.7\nport=7000\n\n[XMPP]\nport=80\n");
     expect(setIniValues("[A]\nx=1", "B", {"y": "2"}), "[A]\nx=1\n\n[B]\ny=2");
+  });
+
+  test("the graphics test is only skipped when it has not run", () async {
+    final file = File(path.join(temporary.path, "new", "GameUserSettings.ini"));
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), contains("[/Script/FortniteGame.FortGameUserSettings]\nInitialBenchmarkState=1"));
+    file.writeAsStringSync("[/Script/FortniteGame.FortGameUserSettings]\r\nA=1\r\nInitialBenchmarkState=-1\r\n[ScalabilityGroups]\r\nB=2\r\n");
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), "[/Script/FortniteGame.FortGameUserSettings]\nA=1\nInitialBenchmarkState=1\n[ScalabilityGroups]\nB=2\n");
+    const measured = "[/Script/FortniteGame.FortGameUserSettings]\r\nInitialBenchmarkState=2\r\n";
+    file.writeAsStringSync(measured);
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), measured);
   });
 
   test("updating the backend keeps the player's files", () {

@@ -11,6 +11,7 @@ import 'builds.dart';
 import 'developer_log_config.dart';
 import 'files.dart';
 import 'game_server_dll.dart';
+import 'game_settings.dart';
 import 'log.dart';
 import 'settings.dart';
 
@@ -144,6 +145,7 @@ class Session extends ChangeNotifier {
         throw "Another program is using port ${settings.gamePort}. Close it, or change the port on the Host page.";
       }
       if (Platform.isLinux) await syncDeveloperLogConfig(settings.developerMode);
+      if (Platform.isLinux) await skipFirstBenchmark();
 
       // NVIDIA's crash helper makes old versions crash
       final aftermath = target.executable("GFSDK_Aftermath_Lib.dll");
