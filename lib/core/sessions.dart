@@ -10,6 +10,7 @@ import 'broker.dart';
 import 'builds.dart';
 import 'developer_log_config.dart';
 import 'files.dart';
+import 'game_data.dart';
 import 'game_server_dll.dart';
 import 'game_settings.dart';
 import 'log.dart';
@@ -30,7 +31,7 @@ List<String> splitArguments(String text) =>
     RegExp(r'(?:[^\s"]|"[^"]*")+').allMatches(text).map((match) => match[0]!).toList();
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
-List<String> gameArguments({required Role role, required String name, required String custom, bool headless = false, bool verbose = false}) {
+List<String> gameArguments({required Role role, required String name, required String custom, String savedFolder = "", bool headless = false, bool verbose = false}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -50,6 +51,7 @@ List<String> gameArguments({required Role role, required String name, required S
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
+      if (savedFolder.isNotEmpty) "$kSavedFolderArgument=$savedFolder",
       if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi"],
       if (verbose) "-log",
     ])
@@ -100,7 +102,7 @@ class Session extends ChangeNotifier {
   int _run = 0;
 
   /// Open from the moment the game starts until it begins to sign in. Before that it installs
-  /// small content updates into a folder that every copy of the game shares.
+  /// small content updates into a folder that two copies of the game can share.
   Completer<void>? _installing;
 
   void _installed() {
@@ -144,8 +146,16 @@ class Session extends ChangeNotifier {
       if (role == Role.server && await serverListening(settings.gamePort)) {
         throw "Another program is using port ${settings.gamePort}. Close it, or change the port on the Host page.";
       }
-      if (Platform.isLinux) await syncDeveloperLogConfig(settings.developerMode);
-      if (Platform.isLinux) await skipFirstBenchmark();
+
+      final hosting = role == Role.server;
+      final season = savedFolderSuffix(await seasonOfBuild(target));
+      // A server without a picture or sound shouldn't change what the player chose
+      final folder = hosting && season.isNotEmpty ? "${season}server" : season;
+      final saved = savedFolder(folder);
+      if (!hosting) await bringSharedSettings(saved, shared: savedFolder(""));
+      if (Platform.isLinux) await syncDeveloperLogConfig(settings.developerMode, saved);
+      if (Platform.isLinux) await skipFirstBenchmark(gameSettingsFile(saved));
+      if (run != _run) return;
 
       // NVIDIA's crash helper makes old versions crash
       final aftermath = target.executable("GFSDK_Aftermath_Lib.dll");
@@ -171,13 +181,13 @@ class Session extends ChangeNotifier {
       }
       _installing = Completer();
 
-      final hosting = role == Role.server;
       final game = await _launch(
           executable,
           gameArguments(
               role: role,
               name: hosting ? "Server" : _accountName(settings.playerName),
               custom: hosting ? settings.hostArguments : settings.playArguments,
+              savedFolder: folder,
               headless: settings.hostHeadless,
               verbose: settings.developerMode),
           // Old OpenSSL crashes on newer Intel processors without this
