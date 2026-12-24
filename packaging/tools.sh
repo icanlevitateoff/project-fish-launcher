@@ -26,7 +26,9 @@ mkdir "$tools/backend"
 zip="$root/build/lawinserver.zip"
 source="${LAWINSERVER_ZIP:-https://github.com/icanlevitateoff/LawinServer/releases/latest/download/lawinserver-windows-x64.zip}"
 if [ -f "$source" ]; then cp "$source" "$zip"; else curl -fsSL --retry 3 -o "$zip" "$source"; fi
-unzip -q "$zip" -d "$tools/backend"
+# Not unzip, which Git Bash on Windows may not have
+python="$(command -v python3 || command -v python)"
+"$python" -m zipfile -e "$zip" "$tools/backend"
 
 if [ "$(uname -s)" = Linux ]; then
   # The backend runs in Node itself here, so its Windows program isn't needed

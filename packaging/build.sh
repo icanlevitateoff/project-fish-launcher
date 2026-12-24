@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Linux launcher into dist/fish-launcher and dist/fish-launcher-linux-x64.tar.gz.
 #
-# Needs Flutter (stable), clang, cmake, ninja, pkgconf, gtk3, python (with venv), unzip and the mingw-w64 cross compiler.
-#   Arch/CachyOS: sudo pacman -S --needed clang cmake ninja pkgconf gtk3 python unzip mingw-w64-gcc
+# Needs Flutter (stable), clang, cmake, ninja, pkgconf, gtk3, python (with venv) and the mingw-w64 cross compiler.
+#   Arch/CachyOS: sudo pacman -S --needed clang cmake ninja pkgconf gtk3 python mingw-w64-gcc
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
