@@ -59,6 +59,10 @@ List<String> gameArguments({required Role role, required String name, required S
   ];
 }
 
+/// The arguments for running without a window that the game would ignore otherwise
+List<String> argumentsToAllow(List<String> arguments) =>
+    arguments.where((argument) => const {"-nullrhi", "-nosound", "-nosplash", "-log"}.contains(argument.toLowerCase())).toList();
+
 /// What a line of the game's output means for us
 enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
 
@@ -195,14 +199,16 @@ class Session extends ChangeNotifier {
       _installing = Completer();
 
       final hosting = role == Role.server;
+      final arguments = gameArguments(
+          role: role,
+          name: hosting ? "Server" : _accountName(settings.playerName),
+          custom: hosting ? settings.hostArguments : settings.playArguments,
+          headless: settings.hostHeadless,
+          verbose: settings.developerMode);
       final game = await _launch(
           executable,
-          gameArguments(
-              role: role,
-              name: hosting ? "Server" : _accountName(settings.playerName),
-              custom: hosting ? settings.hostArguments : settings.playArguments,
-              headless: settings.hostHeadless,
-              verbose: settings.developerMode),
+          arguments,
+          allow: hosting ? argumentsToAllow(arguments) : const [],
           // Old OpenSSL crashes on newer Intel processors without this
           environment: const {"OPENSSL_ia32cap": "~0x20000000"});
       if (run != _run) {
@@ -218,14 +224,15 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<ProtonProcess> _launch(File file, List<String> arguments, {bool suspended = false, Map<String, String>? environment}) =>
+  Future<ProtonProcess> _launch(File file, List<String> arguments, {bool suspended = false, Map<String, String>? environment, List<String> allow = const []}) =>
       ProtonProcess.start(
           executable: file,
           args: arguments,
           workingDirectory: file.parent.path,
           name: "${role.name}-${path.basenameWithoutExtension(file.path)}",
           environment: environment,
-          suspended: suspended);
+          suspended: suspended,
+          allow: allow);
 
   void _watch(ProtonProcess game, int run, File dll) {
     var injected = false;

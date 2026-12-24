@@ -10,7 +10,7 @@ import '../core/settings.dart';
 import 'common.dart';
 import 'credits.dart';
 
-const String kVersion = "1.0.0-a5";
+const String kVersion = "1.0.0-a6";
 const String kCommit = String.fromEnvironment("FISH_COMMIT", defaultValue: "local");
 
 class SettingsPage extends StatelessWidget {

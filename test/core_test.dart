@@ -48,6 +48,7 @@ void main() {
     expect(arguments.where((argument) => argument.toLowerCase() == "-nullrhi"), ["-NullRHI"]);
     expect(arguments, contains('-Title="a b"'));
     expect(arguments, contains("-fishmp=server"));
+    expect(argumentsToAllow(arguments), ["-nosplash", "-nosound", "-NullRHI"]);
   });
 
   test("reads what the game prints", () {
