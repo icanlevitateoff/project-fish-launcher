@@ -507,6 +507,7 @@ class ProtonProcess implements Process {
 
   ProtonProcess._(this.id, this.pid);
 
+  /// The game only listens to arguments on a list of its own. [allow] adds more to it, while the game's files stay the same.
   static Future<ProtonProcess> start({
     required File executable,
     required List<String> args,
@@ -514,6 +515,7 @@ class ProtonProcess implements Process {
     required String name,
     Map<String, String>? environment,
     bool suspended = false,
+    List<String> allow = const [],
   }) async {
     final broker = ProtonBroker.instance;
     await broker.ensureStarted(mounts: [executable.parent.path, if (workingDirectory != null) workingDirectory]);
@@ -532,7 +534,8 @@ class ProtonProcess implements Process {
       suspended ? "s" : "",
       windowsExecutable,
       workingDirectory == null ? "" : toWindowsPath(workingDirectory),
-      commandLine
+      commandLine,
+      if (allow.isNotEmpty) allow.join(" ")
     ]);
     if (response[0] != "started") {
       broker._processes.remove(id);
@@ -542,6 +545,7 @@ class ProtonProcess implements Process {
 
     process.windowsPid = int.tryParse(response[2]);
     log("[PROTON] Started $id (Windows pid ${process.windowsPid})");
+    if (allow.isNotEmpty) log("[PROTON] Made the game accept ${allow.join(" ")}: ${response.length > 3 ? response[3] : "?"}");
     return process;
   }
 

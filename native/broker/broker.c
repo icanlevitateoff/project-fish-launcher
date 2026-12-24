@@ -24,7 +24,7 @@
  * Commands                                      Events
  *   ping                                          pong
  *   setenv  NAME VALUE                            ok      setenv NAME
- *   launch  ID FLAGS EXE CWD CMDLINE              started ID WINPID | error ID MESSAGE
+ *   launch  ID FLAGS EXE CWD CMDLINE [ALLOW]      started ID WINPID ALLOWED | error ID MESSAGE
  *   inject  ID DLL                                injected ID MODULE | error ID MESSAGE
  *   suspend ID / resume ID / kill ID              ok ID VERB         | error ID MESSAGE
  *   quit                                          (kills every child, then exits)
@@ -33,6 +33,11 @@
  * With -v the broker traces what it does on stderr.
  *
  * FLAGS is a string of characters: 's' = keep the process suspended.
+ *
+ * ALLOW is a list such as "-nosound -nullrhi". The game ignores every argument
+ * that isn't on a list inside its program, so these are put on that list, in
+ * the memory of the new process only. ALLOWED says how that went: "" when it
+ * wasn't asked for, "yes", or the reason why not.
  *
  * Every child is assigned to a job object with KILL_ON_JOB_CLOSE, so if the
  * launcher dies (the socket closes) or the broker is killed, the game goes too.
@@ -46,6 +51,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,6 +61,7 @@
 #define MAX_LINE (1 << 20)
 
 typedef LONG (NTAPI *NtProcessFn)(HANDLE);
+typedef LONG (NTAPI *NtQueryFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 
 typedef struct {
     int used;
@@ -81,6 +88,7 @@ static SOCKET g_socket = INVALID_SOCKET;
 static int g_verbose;
 static NtProcessFn g_nt_suspend;
 static NtProcessFn g_nt_resume;
+static NtQueryFn g_nt_query;
 
 /* ---------- output ---------- */
 
@@ -282,6 +290,131 @@ static int create_pipe(HANDLE *read_end, HANDLE *write_end) {
     return 1;
 }
 
+/* ---------- the game's list of allowed arguments ---------- */
+
+#define MAX_LIST 8192
+#define SCAN_CHUNK (1 << 20)
+
+/* The list starts with this in every version from 4.5 to 27.11. A second, shorter one is only for the log. */
+static const wchar_t LIST_START[] = L"-skippatchcheck ";
+
+static int read_memory(HANDLE process, const char *address, void *buffer, SIZE_T size) {
+    SIZE_T read = 0;
+    return ReadProcessMemory(process, address, buffer, size, &read) && read == size;
+}
+
+/* Where in the new process its program is, or NULL */
+static char *image_base(HANDLE process) {
+    struct { PVOID reserved; char *peb; PVOID reserved2[2]; ULONG_PTR pid; PVOID reserved3; } info;
+    char *base = NULL;
+    if (!g_nt_query || g_nt_query(process, 0, &info, sizeof(info), NULL) != 0) return NULL;
+    return read_memory(process, info.peb + 0x10, &base, sizeof(base)) ? base : NULL;
+}
+
+/* Finds the list in one part of the program, or returns NULL */
+static char *find_list(HANDLE process, char *start, size_t size, char *buffer) {
+    const size_t needle = sizeof(LIST_START) - sizeof(wchar_t);
+    for (size_t offset = 0; offset < size; offset += SCAN_CHUNK - needle) {
+        size_t length = size - offset < SCAN_CHUNK ? size - offset : SCAN_CHUNK;
+        if (!read_memory(process, start + offset, buffer, length)) return NULL;
+        for (size_t i = 0; i + needle <= length; i += 2) {
+            if (buffer[i] == '-' && memcmp(buffer + i, LIST_START, needle) == 0) return start + offset + i;
+        }
+        if (length < SCAN_CHUNK) break;
+    }
+    return NULL;
+}
+
+static int has_argument(const wchar_t *list, const wchar_t *argument) {
+    size_t length = wcslen(argument);
+    for (const wchar_t *p = list; (p = wcsstr(p, argument)); p += length) {
+        if ((p == list || p[-1] == L' ') && (p[length] == L' ' || p[length] == 0)) return 1;
+    }
+    return 0;
+}
+
+static void remove_argument(wchar_t *list, const wchar_t *argument) {
+    size_t length = wcslen(argument);
+    for (wchar_t *p = list; (p = wcsstr(p, argument)); p += length) {
+        if ((p != list && p[-1] != L' ') || (p[length] != L' ' && p[length] != 0)) continue;
+        wchar_t *rest = p + length;
+        while (*rest == L' ') rest++;
+        memmove(p, rest, (wcslen(rest) + 1) * sizeof(wchar_t));
+        return;
+    }
+}
+
+/* Puts the arguments in [allow] on the list, which can't get longer than it was. Changes [allow]. */
+static const char *extend_list(wchar_t *list, wchar_t *allow) {
+    /* For other game stores and Epic's own broadcasts */
+    static const wchar_t *const unused[] = {
+        L"--rail_connect_to_railid", L"--rail_connect_cmd", L"-steamimportavailable", L"-livebroadcast", L"-replaysequencemode"
+    };
+    const size_t room = wcslen(list);
+    size_t next = 0;
+    wchar_t *state = NULL;
+    for (wchar_t *argument = wcstok_s(allow, L" ", &state); argument; argument = wcstok_s(NULL, L" ", &state)) {
+        if (has_argument(list, argument)) continue;
+        while (wcslen(list) + 1 + wcslen(argument) > room) {
+            if (next == sizeof(unused) / sizeof(*unused)) return "the game's list is full";
+            remove_argument(list, unused[next++]);
+        }
+        wcscat(list, L" ");
+        wcscat(list, argument);
+    }
+    for (size_t i = wcslen(list); i < room; i++) list[i] = L' ';
+    list[room] = 0;
+    return NULL;
+}
+
+/* The process has to be suspended. Returns "yes" or what went wrong, and the game can start either way. */
+static const char *allow_arguments(HANDLE process, const char *allow_text) {
+    char *base = image_base(process);
+    IMAGE_DOS_HEADER dos;
+    IMAGE_NT_HEADERS64 nt;
+    if (!base || !read_memory(process, base, &dos, sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        !read_memory(process, base + dos.e_lfanew, &nt, sizeof(nt)) || nt.Signature != IMAGE_NT_SIGNATURE) {
+        return "cannot read the game's program";
+    }
+    char *buffer = (char *) malloc(SCAN_CHUNK);
+    wchar_t *allow = utf8_to_wide(allow_text);
+    char *found = NULL;
+    const char *headers = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    for (int i = 0; buffer && !found && i < nt.FileHeader.NumberOfSections; i++) {
+        IMAGE_SECTION_HEADER section;
+        if (!read_memory(process, headers + i * sizeof(section), &section, sizeof(section))) break;
+        if (section.Characteristics & IMAGE_SCN_MEM_EXECUTE) continue;
+        size_t size = section.Misc.VirtualSize < section.SizeOfRawData ? section.Misc.VirtualSize : section.SizeOfRawData;
+        found = find_list(process, base + section.VirtualAddress, size, buffer);
+    }
+    const char *problem = NULL;
+    wchar_t *list = (wchar_t *) buffer;
+    SIZE_T read = 0;
+    if (!found || !allow) {
+        problem = "the game has no list that we know";
+    } else {
+        ReadProcessMemory(process, found, list, MAX_LIST * sizeof(wchar_t), &read);
+        size_t length = wcsnlen(list, read / sizeof(wchar_t));
+        if (length == read / sizeof(wchar_t)) {
+            problem = "the game's list has no end";
+        } else {
+            problem = extend_list(list, allow);
+        }
+        if (!problem) {
+            DWORD protection;
+            SIZE_T size = length * sizeof(wchar_t);
+            if (!VirtualProtectEx(process, found, size, PAGE_READWRITE, &protection) ||
+                !WriteProcessMemory(process, found, list, size, NULL)) {
+                problem = "cannot change the game's list";
+            }
+            VirtualProtectEx(process, found, size, protection, &protection);
+        }
+    }
+    free(buffer);
+    free(allow);
+    return problem ? problem : "yes";
+}
+
 static void command_launch(char **f, int n) {
     if (n < 6) { emit3("error", n > 1 ? f[1] : "", "launch needs ID FLAGS EXE CWD CMDLINE"); return; }
     const char *id = f[1];
@@ -355,7 +488,9 @@ static void command_launch(char **f, int n) {
 
     char pid_text[32];
     snprintf(pid_text, sizeof(pid_text), "%lu", (unsigned long) pi.dwProcessId);
-    emit3("started", id, pid_text);
+    const char *allowed = n > 6 && f[6][0] ? allow_arguments(pi.hProcess, f[6]) : "";
+    const char *started[] = {"started", id, pid_text, allowed};
+    emit_fields(4, started, NULL);
 
     if (!suspended) {
         ResumeThread(pi.hThread);
@@ -516,6 +651,7 @@ int main(int argc, char **argv) {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
     g_nt_suspend = (NtProcessFn) GetProcAddress(ntdll, "NtSuspendProcess");
     g_nt_resume = (NtProcessFn) GetProcAddress(ntdll, "NtResumeProcess");
+    g_nt_query = (NtQueryFn) GetProcAddress(ntdll, "NtQueryInformationProcess");
 
     g_job = CreateJobObjectW(NULL, NULL);
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
