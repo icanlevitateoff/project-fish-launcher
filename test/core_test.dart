@@ -155,37 +155,46 @@ void main() {
     expect([for (final entry in catalog) if (seasonFor(entry["version"]) == null) entry["version"]], isEmpty);
   });
 
-  test("every season saves into its own folder", () async {
-    String folder(String version) => savedFolderSuffix(seasonFor(version));
-    expect(folder("1.7.2"), "c1preseason");
-    expect(folder("10.40"), "c1sx");
-    expect(folder("26.30"), "c4s4");
-    expect(folder("27.11"), "c4sog");
-    expect(folder("32.11"), "c5chapter2remix");
-    expect(folder("99.00"), "");
+  test("every season has its own folder name", () async {
+    String folder(String version) => savedFolderName(seasonFor(version));
+    expect(folder("1.7.2"), "Saved_c1preseason");
+    expect(folder("10.40"), "Saved_c1sx");
+    expect(folder("26.30"), "Saved_c4s4");
+    expect(folder("27.11"), "Saved_c4sog");
+    expect(folder("99.00"), "Saved_shared");
     final catalog = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
     final seasons = {for (final entry in catalog) folder(entry["version"]): seasonFor(entry["version"])};
-    expect(seasons.keys, everyElement(matches(r"^[a-z0-9]+$")), reason: "the game refuses anything else");
     expect({for (final season in seasons.values) "${season!.chapter} ${season.name}"}, hasLength(seasons.length));
-
-    expect(gameArguments(role: Role.player, name: "A", custom: "", savedFolder: "c4s4"), contains("-saveddirsuffix=c4s4"));
-    expect(gameArguments(role: Role.player, name: "A", custom: "-saveddirsuffix=mine", savedFolder: "c4s4"),
-        isNot(contains("-saveddirsuffix=c4s4")));
     expect((await seasonOfBuild(const Build(directory: "/games/26.30-CL-28688692", version: "Favourite")))?.name, "Season 4");
   });
 
-  test("a season begins with the settings that were shared before, once", () async {
-    final shared = Directory(path.join(temporary.path, "Saved")), season = Directory(path.join(temporary.path, "Saved_c4s4"));
-    await bringSharedSettings(season, shared: shared);
-    expect(season.existsSync(), false);
-    gameSettingsFile(shared)
+  test("the game's folder switches between seasons and nothing gets lost", () async {
+    final data = Directory(path.join(temporary.path, "FortniteGame"));
+    // What the game sees
+    final settings = gameSettingsFile(Directory(path.join(data.path, "Saved")));
+    settings
       ..parent.createSync(recursive: true)
-      ..writeAsStringSync("old");
-    await bringSharedSettings(season, shared: shared);
-    expect(gameSettingsFile(season).readAsStringSync(), "old");
-    gameSettingsFile(season).writeAsStringSync("mine");
-    await bringSharedSettings(season, shared: shared);
-    expect(gameSettingsFile(season).readAsStringSync(), "mine");
+      ..writeAsStringSync("shared");
+
+    await bringSharedSettings(useSavedFolder("Saved_c4s4", data: data));
+    expect(settings.readAsStringSync(), "shared", reason: "a season begins with the old settings");
+    settings.writeAsStringSync("mine for 26");
+    await bringSharedSettings(useSavedFolder("Saved_c1sx", data: data));
+    expect(settings.readAsStringSync(), "shared");
+    settings.writeAsStringSync("mine for 10");
+    for (final (folder, text) in [("Saved_c4s4", "mine for 26"), ("Saved_c4s4", "mine for 26"), ("Saved_c1sx", "mine for 10"), (kSharedFolder, "shared")]) {
+      await bringSharedSettings(useSavedFolder(folder, data: data));
+      expect(settings.readAsStringSync(), text);
+    }
+
+    // The prefix was made anew or an old launcher was used
+    Link(path.join(data.path, "Saved")).deleteSync();
+    settings
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync("another");
+    useSavedFolder("Saved_c4s4", data: data);
+    expect(settings.readAsStringSync(), "mine for 26");
+    expect(gameSettingsFile(Directory(path.join(data.path, "Saved_shared_2"))).readAsStringSync(), "another");
   });
 
   test("a manifest is a name in the usual archive or a full address", () {
