@@ -154,7 +154,8 @@ class Session extends ChangeNotifier {
       }
 
       if (Platform.isLinux) {
-        final folder = savedFolderName(await seasonOfBuild(target));
+        final season = await seasonOfBuild(target);
+        final folder = savedFolderName(season);
         if (run != _run) return;
         final other = role == Role.player ? Session.server : player;
         bool conflict() => other._savedFolder != null && other._savedFolder != folder;
@@ -169,6 +170,7 @@ class Session extends ChangeNotifier {
         _savedFolder = folder;
         final saved = useSavedFolder(folder);
         await bringSharedSettings(saved);
+        if (season != null && season.chapter < 4) await fixAutomaticResolution(gameSettingsFile(saved));
         await syncDeveloperLogConfig(settings.developerMode, saved);
         await skipFirstBenchmark(gameSettingsFile(saved));
         if (run != _run) return;

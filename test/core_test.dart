@@ -79,6 +79,17 @@ void main() {
     expect(file.readAsStringSync(), measured);
   });
 
+  test("old versions don't get the automatic 3D resolution", () async {
+    final file = File(path.join(temporary.path, "GameUserSettings.ini"));
+    await fixAutomaticResolution(file);
+    expect(file.existsSync(), false);
+    for (final (before, after) in [("0", "100.000000"), ("0.000000", "100.000000"), ("75.000000", "75.000000"), ("100.000000", "100.000000")]) {
+      file.writeAsStringSync("[A]\r\nx=0\r\n[ScalabilityGroups]\r\nsg.ResolutionQuality=$before\r\nsg.ShadowQuality=0\r\n");
+      await fixAutomaticResolution(file);
+      expect(file.readAsLinesSync(), containsAllInOrder(["x=0", "sg.ResolutionQuality=$after", "sg.ShadowQuality=0"]));
+    }
+  });
+
   test("updating the backend keeps the player's files", () {
     final from = path.join(temporary.path, "from"), to = path.join(temporary.path, "to");
     void write(String root, String name, String text) =>

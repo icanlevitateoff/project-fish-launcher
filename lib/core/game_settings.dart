@@ -19,3 +19,17 @@ Future<void> skipFirstBenchmark(File target) async {
     log("[PROTON] Could not change the game's settings: $error");
   }
 }
+
+/// Since Chapter 4 the game writes a 3D resolution of 0 for "automatic". Older versions take that as 0% and show
+/// everything in 640x360. This gives them the full resolution, and keeps anything else the player chose.
+Future<void> fixAutomaticResolution(File target) async {
+  try {
+    if (!await target.exists()) return;
+    final before = await target.readAsString();
+    if (!RegExp(r"^sg\.ResolutionQuality=0*(\.0*)?\s*$", multiLine: true).hasMatch(before)) return;
+    await target.writeAsString(setIniValues(before, "ScalabilityGroups", {"sg.ResolutionQuality": "100.000000"}), flush: true);
+    log("[GAME] Set the 3D resolution to 100%, because this version doesn't know the automatic one");
+  } on FileSystemException catch (error) {
+    log("[GAME] Could not change the game's 3D resolution: $error");
+  }
+}
