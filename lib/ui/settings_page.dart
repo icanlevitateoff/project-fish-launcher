@@ -31,7 +31,7 @@ class SettingsPage extends StatelessWidget {
                         label: "High contrast", help: "Plain black and white, with strong outlines. Works with light mode too."),
                     if (Settings.instance.wingdings && Settings.instance.lightMode && Settings.instance.highContrast)
                       // Whoever gets this far may read it
-                      const SettingSwitch("wingdings", label: "Wingdings", help: "You did this to yourself.", font: "Barlow"),
+                      const SettingSwitch("wingdings", label: "Wingdings", help: "You did this to yourself.", font: "Chakra Petch"),
                   ])),
                   if (Platform.isLinux)
                     const Section(title: "Proton", children: [

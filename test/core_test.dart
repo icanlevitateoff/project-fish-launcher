@@ -112,6 +112,19 @@ void main() {
     expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
+  test("a manifest is a name in the usual archive or a full address", () {
+    String? address(String? manifest) => CatalogEntry("1.0", Uri(), manifest).manifestAddress;
+    expect(address(null), null);
+    expect(address("abc"), allOf(startsWith("https://"), endsWith("/abc.manifest")));
+    expect(address("https://example.com/abc.manifest"), "https://example.com/abc.manifest");
+  });
+
+  test("a version gets its own folder, and picking that folder again continues in it", () {
+    expect(downloadDirectory("27.11", "/games"), "/games/Fortnite 27.11");
+    expect(downloadDirectory("27.11", "/games/Fortnite 27.11"), "/games/Fortnite 27.11");
+    expect(downloadDirectory("7.30", "/games/Fortnite 27.11"), "/games/Fortnite 7.30");
+  });
+
   test("every download has a version and an address", () {
     final entries = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
     expect(entries.length, greaterThan(150));

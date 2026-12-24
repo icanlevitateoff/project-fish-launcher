@@ -55,9 +55,10 @@ Future<void> main(List<String> arguments) async {
     return true;
   };
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(["Barlow"], await rootBundle.loadString("fonts/OFL.txt"));
+    yield LicenseEntryWithLineBreaks(["Chakra Petch"], await rootBundle.loadString("fonts/OFL.txt"));
     yield LicenseEntryWithLineBreaks(["Noto"], await rootBundle.loadString("fonts/OFL-FishDings.txt"));
   });
+  Downloads.instance.restore();
   Future<void> cleanUp() async {
     Downloads.instance.stopAll();
     await Future.wait([Session.player.stop(), Session.server.stop()]);

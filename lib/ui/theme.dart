@@ -61,10 +61,7 @@ extension PaletteOf on BuildContext {
 
 ThemeData buildTheme({required bool light, required bool contrast, bool wingdings = false}) {
   // Wingdings isn't free to pass on. This one has the same symbols, drawn by the Noto project.
-  final font = wingdings ? "FISH Dings" : "Barlow";
-
-  /// The narrow signage letters used for version numbers and page titles
-  final displayFont = wingdings ? font : "Barlow Condensed";
+  final font = wingdings ? "FISH Dings" : "Chakra Petch";
   final p = Palette.pick(light: light, contrast: contrast);
   final line = BorderSide(color: p.line, width: p.stroke);
   final focus = BorderSide(color: contrast ? p.accent : p.text, width: contrast ? 4 : 2);
@@ -87,8 +84,8 @@ ThemeData buildTheme({required bool light, required bool contrast, bool wingding
         error: p.bad, onError: p.background, surface: p.surface, onSurface: p.text,
         onSurfaceVariant: p.quiet, outline: p.line),
     textTheme: TextTheme(
-        headlineLarge: TextStyle(fontFamily: displayFont, fontSize: 38, height: 1, fontWeight: FontWeight.w700, color: p.text),
-        titleLarge: TextStyle(fontFamily: displayFont, fontSize: 24, height: 1.1, fontWeight: FontWeight.w600, color: p.text),
+        headlineLarge: TextStyle(fontSize: 38, height: 1, fontWeight: FontWeight.w700, color: p.text),
+        titleLarge: TextStyle(fontSize: 24, height: 1.1, fontWeight: FontWeight.w600, color: p.text),
         titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text),
         bodyLarge: TextStyle(fontSize: 16, color: p.text),
         bodyMedium: TextStyle(fontSize: 15, height: 1.4, color: p.text),

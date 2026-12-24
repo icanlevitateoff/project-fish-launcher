@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Project FISH Launcher" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "fish_launcher" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 FISH" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 IcanLevitate and the FishMP Contributors" "\0"
             VALUE "OriginalFilename", "fish-launcher.exe" "\0"
             VALUE "ProductName", "Project FISH Launcher" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
