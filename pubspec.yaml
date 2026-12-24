@@ -1,0 +1,43 @@
+name: fish_launcher
+description: Play and host Fortnite private servers on Linux and Windows
+version: 1.0.0-a3
+publish_to: 'none'
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  crypto: ^3.0.8
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  material_ui: ^1.14.0
+  path: ^1.9.1
+  synchronized: ^3.6.1+3
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/versions.json
+    - fonts/OFL.txt
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: fonts/Barlow-Regular.ttf
+        - asset: fonts/Barlow-Medium.ttf
+          weight: 500
+        - asset: fonts/Barlow-SemiBold.ttf
+          weight: 600
+    - family: Barlow Condensed
+      fonts:
+        - asset: fonts/BarlowCondensed-SemiBold.ttf
+          weight: 600
+        - asset: fonts/BarlowCondensed-Bold.ttf
+          weight: 700

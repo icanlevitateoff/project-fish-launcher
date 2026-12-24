@@ -1,0 +1,15 @@
+The programs in this folder that aren't fish-broker.exe, and where they come from. umu-run is only used when the system
+doesn't have its own.
+
+umu-run        umu-launcher @UMU_VERSION@, GPL-3.0
+               https://github.com/Open-Wine-Components/umu-launcher/tree/@UMU_VERSION@
+
+node           Node.js, MIT and others (see node.LICENSE). Not in the Windows version
+backend/       LawinServer, GPL-3.0 (see backend/LICENSE), https://github.com/icanlevitateoff/LawinServer
+fish-legendary Our downloader around Legendary, GPL-3.0-or-later. Source: tools/downloader in the launcher's repository
+sinum.dll      Our fork of Sinum (see LICENSE.Sinum). Source: native/auth in the launcher's repository
+
+Only in the AppImage, from Ubuntu's packages (see the .copyright files; sources at https://packages.ubuntu.com):
+
+7z, 7z.so      7-Zip, LGPL-2.1-or-later
+unrar          UnRAR, freeware

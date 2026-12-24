@@ -1,0 +1,83 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fish_launcher/core/backend.dart';
+import 'package:fish_launcher/core/backend_ports.dart';
+import 'package:fish_launcher/core/builds.dart';
+import 'package:fish_launcher/core/sessions.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
+
+void main() {
+  late Directory temporary;
+  setUp(() => temporary = Directory.systemTemp.createTempSync("fish"));
+  tearDown(() => temporary.deleteSync(recursive: true));
+
+  void makeGame(String folder, String release, {int padding = 0}) {
+    final file = File(path.join(temporary.path, folder, "FortniteGame", "Binaries", "Win64", kGameExecutable));
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync([...List.filled(padding, 0), for (final unit in release.codeUnits) ...[unit, 0], 0, 0]);
+  }
+
+  test("finds every game in a folder with its version", () {
+    makeGame("a", "++Fortnite+Release-26.30-CL-28688692");
+    makeGame("deep/er/b", "4.20.0-4008490+++Fortnite+Release-3.5");
+    makeGame("Fortnite 7.40", "nothing");
+    final versions = findBuilds(temporary.path).map((build) => build.version).toList()..sort(compareVersions);
+    expect(versions, ["3.5", "7.40", "26.30"]);
+  });
+
+  test("finds a version that is split between two reads", () {
+    makeGame("a", "++Fortnite+Release-10.40-CL-9380822", padding: (8 << 20) + 236);
+    expect(findBuilds(temporary.path).single.version, "10.40");
+  });
+
+  test("sorts versions by number", () {
+    expect(["10.40", "4.5", "4.10", "4.1"]..sort(compareVersions), ["4.1", "4.5", "4.10", "10.40"]);
+  });
+
+  test("typed arguments replace ours and keep their quotes", () {
+    final arguments = gameArguments(role: Role.server, name: "Server", custom: '-epiclocale=fr -Title="a b" -NullRHI', headless: true);
+    expect(arguments.where((argument) => argument.toLowerCase().startsWith("-epiclocale")), ["-epiclocale=fr"]);
+    expect(arguments.where((argument) => argument.toLowerCase() == "-nullrhi"), ["-NullRHI"]);
+    expect(arguments, contains('-Title="a b"'));
+    expect(arguments, contains("-fishmp=server"));
+  });
+
+  test("reads what the game prints", () {
+    expect(readSignal("LogOnline: [UOnlineAccountCommon::ContinueLoggingIn] Login: (Completed)"), Signal.signedIn);
+    expect(readSignal("TeamsLeft: 1"), Signal.matchOver);
+    expect(readSignal("TeamsLeft: 12"), isNull);
+    expect(readSignal("LogInit: hello"), isNull);
+  });
+
+  test("changes only the ini values it should", () {
+    const ini = "# note\n[GameServer]\nip=127.0.0.1\nport=7777\n\n[XMPP]\nport=80\n";
+    final changed = setIniValues(ini, "GameServer", {"ip": "203.0.113.7", "port": "7000"});
+    expect(changed, "# note\n[GameServer]\nip=203.0.113.7\nport=7000\n\n[XMPP]\nport=80\n");
+    expect(setIniValues("[A]\nx=1", "B", {"y": "2"}), "[A]\nx=1\n\n[B]\ny=2");
+  });
+
+  test("updating the backend keeps the player's files", () {
+    final from = path.join(temporary.path, "from"), to = path.join(temporary.path, "to");
+    void write(String root, String name, String text) =>
+        (File(path.join(root, name))..parent.createSync(recursive: true)).writeAsStringSync(text);
+    write(from, "package-lock.json", "1");
+    write(from, "index.js", "new");
+    write(from, "Config/config.ini", "default");
+    write(to, "index.js", "old");
+    write(to, "Config/config.ini", "mine");
+    copyBackend(from, to);
+    expect(File(path.join(to, "index.js")).readAsStringSync(), "new");
+    expect(File(path.join(to, "Config/config.ini")).readAsStringSync(), "mine");
+  });
+
+  test("every download has a version and an address", () {
+    final entries = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
+    expect(entries.length, greaterThan(150));
+    expect(entries.map((entry) => entry["version"]).toSet().length, entries.length);
+    for (final entry in entries) {
+      expect(Uri.parse(entry["archive"]).scheme, "https");
+    }
+  });
+}

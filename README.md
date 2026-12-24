@@ -1,2 +1,33 @@
-# project-fish-launcher
-Project FISH Launcher: play and host Fortnite private servers on Linux and Windows
+# Project FISH Launcher
+
+Play and host Fortnite private servers on Linux and Windows. On Linux the game runs through GE-Proton in the Steam Linux
+Runtime.
+
+- **Play**: your versions as cards. Pick one, set your launch options and launch it, on your own server or someone else's.
+- **Download**: old versions, from Epic's servers where they still have them and from an archive otherwise.
+- **Host**: a game server, using [Project FISH MP](https://github.com/icanlevitateoff/Project-FISH-mp).
+- **Backend**: accounts and matchmaking, using [LawinServer](https://github.com/icanlevitateoff/LawinServer).
+
+`fish-launcher --help` lists the command line options.
+
+## Build it
+
+`packaging/build.sh` builds the Linux version and says what it needs. `packaging/package.sh` makes the deb, rpm and
+AppImage from it, and `packaging/arch/PKGBUILD` the Arch package. GitHub Actions builds the Windows version.
+
+While working on the interface, run `packaging/tools.sh` once and then
+`FISH_TOOLS="$PWD/build/tools" flutter run -d linux`.
+
+## Where things are
+
+- `lib/core`: finding, launching and downloading games, the backend and the settings. `lib/ui`: the interface.
+- `native/broker`: the small Windows program that starts games, relays their output and loads DLLs, on both systems.
+- `native/auth`: the DLL that signs the game in to the backend (a fork of Sinum).
+- `tools/downloader`: downloads from Epic's servers, using Legendary.
+
+## License
+
+Copyright (C) 2026 FISH. GPL-3.0-or-later, see [LICENSE](LICENSE). `native/auth` is a fork of Sinum and keeps
+[its own license](native/auth/LICENSE.Sinum); the fonts are under the [Open Font License](fonts/OFL.txt).
+
+Not made or endorsed by Epic Games. Fortnite and its pictures belong to Epic Games.
