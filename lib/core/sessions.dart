@@ -244,6 +244,7 @@ class Session extends ChangeNotifier {
       if (run != _run) return;
       if (role == Role.player) {
         _set(SessionState.running, "Playing");
+        Library.instance.countPlay(build!);
         return;
       }
       _set(SessionState.signingIn, "Loading the map");

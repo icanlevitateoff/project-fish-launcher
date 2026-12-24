@@ -112,6 +112,17 @@ void main() {
     expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
+  test("versions can be sorted by number and by how often they were played", () {
+    final builds = [
+      for (final (version, plays) in [("10.40", 0), ("4.5", 2), ("26.30", 7), ("7.30", 0)])
+        Build.fromJson(Build(directory: "/games/$version", version: version, plays: plays).toJson())
+    ];
+    List<String> sorted(BuildOrder order) => [for (final build in order.sort(builds)) build.version];
+    expect(sorted(BuildOrder.oldest), ["4.5", "7.30", "10.40", "26.30"]);
+    expect(sorted(BuildOrder.newest), ["26.30", "10.40", "7.30", "4.5"]);
+    expect(sorted(BuildOrder.played), ["26.30", "4.5", "10.40", "7.30"]);
+  });
+
   test("a manifest is a name in the usual archive or a full address", () {
     String? address(String? manifest) => CatalogEntry("1.0", Uri(), manifest).manifestAddress;
     expect(address(null), null);

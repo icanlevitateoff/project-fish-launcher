@@ -22,24 +22,30 @@ class PlayPage extends StatelessWidget {
       builder: (context, _) {
         final library = Library.instance;
         final selected = library.selected;
+        final order = BuildOrder.current;
+        final builds = order.sort(library.builds);
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
               child: PageFrame(
                   title: "Play",
                   actions: [
+                    if (builds.length > 1) _OrderMenu(order),
                     OutlinedButton.icon(
                         onPressed: () => addFolder(context),
                         icon: const Icon(Icons.create_new_folder_outlined, size: 20),
                         label: const Text("Add folder")),
                   ],
-                  child: library.builds.isEmpty
+                  child: builds.isEmpty
                       ? _Empty(onBrowse: onBrowse)
                       : CardGrid(
                           extent: 230,
-                          count: library.builds.length,
+                          count: builds.length,
                           builder: (context, index) {
-                            final build = library.builds[index];
-                            return _BuildCard(build, selected: build == selected);
+                            final build = builds[index];
+                            return _BuildCard(build,
+                                key: ValueKey(build.directory),
+                                selected: build == selected,
+                                note: order == BuildOrder.played ? _plays(build.plays) : null);
                           }))),
           if (selected != null) LaunchPanel(selected)
         ]);
@@ -56,6 +62,36 @@ class PlayPage extends StatelessWidget {
             ? "No new versions in that folder. Pick the one that has FortniteGame and Engine in it."
             : "Added ${added.map((build) => build.version).join(", ")}");
   }
+}
+
+String _plays(int count) => switch (count) { 0 => "Not played yet", 1 => "Played once", _ => "Played $count times" };
+
+class _OrderMenu extends StatelessWidget {
+  final BuildOrder order;
+
+  const _OrderMenu(this.order);
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+      menuChildren: [
+        for (final option in BuildOrder.values)
+          RadioMenuButton(
+              value: option,
+              groupValue: order,
+              onChanged: (_) => Settings.instance.set("play_order", option.name),
+              child: Text(option.label))
+      ],
+      builder: (context, menu, _) {
+        void toggle() => menu.isOpen ? menu.close() : menu.open();
+        // The text only fits next to the title in a wide window
+        if (MediaQuery.sizeOf(context).width < 1150) {
+          return IconButton(tooltip: "Sort: ${order.label}", onPressed: toggle, icon: const Icon(Icons.sort));
+        }
+        return OutlinedButton.icon(
+            onPressed: toggle,
+            icon: const Icon(Icons.sort, size: 20),
+            label: Text(order.label, semanticsLabel: "Sort: ${order.label}"));
+      });
 }
 
 class _Empty extends StatelessWidget {
@@ -83,19 +119,20 @@ class _Empty extends StatelessWidget {
 class _BuildCard extends StatelessWidget {
   final Build build_;
   final bool selected;
+  final String? note;
 
-  const _BuildCard(this.build_, {required this.selected});
+  const _BuildCard(this.build_, {super.key, required this.selected, this.note});
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
         CardShell(
             selected: selected,
-            label: "Fortnite ${build_.version}",
+            label: ["Fortnite ${build_.version}", ?note].join(", "),
             onTap: () => Library.instance.select(build_),
             child: ExcludeSemantics(
                 child: Stack(fit: StackFit.expand, children: [
               Cover(version: build_.version, build: build_),
-              CoverLabel(build_.version),
+              CoverLabel(build_.version, note: note),
             ]))),
         Positioned(top: 8, right: 8, child: _BuildMenu(build_))
       ]);

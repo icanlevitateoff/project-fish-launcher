@@ -117,6 +117,11 @@ ThemeData buildTheme({required bool light, required bool contrast, bool wingding
     popupMenuTheme: PopupMenuThemeData(
         color: p.surface, textStyle: TextStyle(fontFamily: font, fontSize: 15, color: p.text),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: line)),
+    menuTheme: MenuThemeData(
+        style: MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(p.surface),
+            side: WidgetStatePropertyAll(line),
+            shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))))),
     tooltipTheme: const TooltipThemeData(waitDuration: Duration(milliseconds: 500)),
   );
 }
