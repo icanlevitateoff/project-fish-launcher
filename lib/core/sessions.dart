@@ -58,13 +58,13 @@ List<String> gameArguments({required Role role, required String name, required S
 }
 
 /// What a line of the game's output means for us
-enum Signal { signedIn, noBackend, broken, closing, matchOver }
+enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
 
 final RegExp _oneTeamLeft = RegExp(r"TeamsLeft: 1(?!\d)");
 
 Signal? readSignal(String line) {
-  if (line.contains("[UOnlineAccountCommon::ContinueLoggingIn]") && line.contains("(Completed)")) {
-    return Signal.signedIn;
+  if (line.contains("[UOnlineAccountCommon::ContinueLoggingIn]")) {
+    return line.contains("(Completed)") ? Signal.signedIn : Signal.signingIn;
   }
   bool any(List<String> texts) => texts.any(line.contains);
   if (any(const ["Critical error", "when 0 bytes remain", "Pak chunk signature verification failed!", "LogWindows:Error: Fatal error!"])) {
@@ -97,6 +97,15 @@ class Session extends ChangeNotifier {
 
   final List<ProtonProcess> _processes = [];
   int _run = 0;
+
+  /// Open from the moment the game starts until it begins to sign in. Before that it installs
+  /// small content updates into a folder that every copy of the game shares.
+  Completer<void>? _installing;
+
+  void _installed() {
+    _installing?.complete();
+    _installing = null;
+  }
 
   bool get active => state != SessionState.idle;
 
@@ -149,6 +158,17 @@ class Session extends ChangeNotifier {
         _processes.add(process);
       }
 
+      // Two copies installing at once break each other, and the game then says its files are corrupt
+      final other = role == Role.player ? Session.server : player;
+      if (other._installing != null) {
+        _set(SessionState.preparing, other.role == Role.server ? "Waiting for the server to load its files" : "Waiting for the game to load its files");
+      }
+      while (other._installing != null) {
+        await other._installing!.future;
+        if (run != _run) return;
+      }
+      _installing = Completer();
+
       final hosting = role == Role.server;
       final game = await _launch(
           executable,
@@ -189,13 +209,16 @@ class Session extends ChangeNotifier {
       log("[${role.name.toUpperCase()}] $line");
       if (run != _run) return;
       switch (readSignal(line)) {
+        case Signal.signingIn:
+          _installed();
         case Signal.signedIn when !injected:
+          _installed();
           injected = true;
           unawaited(_onSignedIn(game, run, dll));
         case Signal.noBackend when !injected:
           stop(reason: "The game could not sign in to the backend. The logs say more.", failure: true);
         case Signal.broken:
-          stop(reason: "The game crashed. If this keeps happening, its files may be damaged.", failure: true);
+          stop(reason: "The game crashed. The logs say more.", failure: true);
         case Signal.closing:
           stop(reason: "");
         case Signal.matchOver when role == Role.server && Settings.instance.hostRestart:
@@ -242,6 +265,7 @@ class Session extends ChangeNotifier {
 
   Future<void> stop({String reason = "", bool failure = false}) async {
     _run++;
+    _installed();
     final processes = _processes.toList();
     _processes.clear();
     for (final process in processes) {

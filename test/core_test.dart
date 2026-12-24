@@ -47,6 +47,7 @@ void main() {
 
   test("reads what the game prints", () {
     expect(readSignal("LogOnline: [UOnlineAccountCommon::ContinueLoggingIn] Login: (Completed)"), Signal.signedIn);
+    expect(readSignal("LogOnlineAccount: [UOnlineAccountCommon::ContinueLoggingIn] Login: Signing in to Epic services... (LoggingIn)"), Signal.signingIn);
     expect(readSignal("TeamsLeft: 1"), Signal.matchOver);
     expect(readSignal("TeamsLeft: 12"), isNull);
     expect(readSignal("LogInit: hello"), isNull);
