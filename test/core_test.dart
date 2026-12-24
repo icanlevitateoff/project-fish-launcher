@@ -112,6 +112,13 @@ void main() {
     expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
+  test("a manifest is a name in the usual archive or a full address", () {
+    String? address(String? manifest) => CatalogEntry("1.0", Uri(), manifest).manifestAddress;
+    expect(address(null), null);
+    expect(address("abc"), allOf(startsWith("https://"), endsWith("/abc.manifest")));
+    expect(address("https://example.com/abc.manifest"), "https://example.com/abc.manifest");
+  });
+
   test("every download has a version and an address", () {
     final entries = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
     expect(entries.length, greaterThan(150));
