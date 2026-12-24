@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/builds.dart';
+import '../core/seasons.dart';
 import '../core/sessions.dart';
 import '../core/settings.dart';
 import 'common.dart';
 import 'cover.dart';
+import 'season_menu.dart';
 import 'theme.dart';
 import 'version_card.dart';
 
@@ -14,52 +16,70 @@ import 'version_card.dart';
 class PlayPage extends StatelessWidget {
   final VoidCallback onBrowse;
 
+  /// Stays while the launcher is open. It isn't saved, so that no version seems to be missing the next time.
+  static final ValueNotifier<SeasonFilter?> _season = ValueNotifier(null);
+
   const PlayPage({super.key, required this.onBrowse});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: Listenable.merge([Library.instance, Settings.instance, Session.player, Session.server]),
+      listenable: Listenable.merge([Library.instance, Settings.instance, Session.player, Session.server, _season]),
       builder: (context, _) {
-        final library = Library.instance;
-        final selected = library.selected;
+        final all = Library.instance.builds;
+        final selected = Library.instance.selected;
         final order = BuildOrder.current;
-        final builds = order.sort(library.builds);
+        final season = all.any((build) => _season.value?.matches(build.version) ?? true) ? _season.value : null;
+        final builds = order.sort([
+          for (final build in all)
+            if (season?.matches(build.version) ?? true) build
+        ]);
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
               child: PageFrame(
                   title: "Play",
                   actions: [
-                    if (builds.length > 1) _OrderMenu(order, builds),
                     OutlinedButton.icon(
                         onPressed: () => addFolder(context),
                         icon: const Icon(Icons.create_new_folder_outlined, size: 20),
                         label: const Text("Add folder")),
                   ],
-                  child: builds.isEmpty
+                  child: all.isEmpty
                       ? _Empty(onBrowse: onBrowse)
-                      : CardGrid(
-                          extent: 230,
-                          count: builds.length,
-                          builder: (context, index) {
-                            final build = builds[index];
-                            final card = _BuildCard(build,
-                                key: ValueKey(build.directory),
-                                selected: build == selected,
-                                note: order == BuildOrder.played ? _plays(build.plays) : null,
-                                before: order == BuildOrder.custom && index > 0 ? builds[index - 1] : null,
-                                after: order == BuildOrder.custom ? builds.elementAtOrNull(index + 1) : null);
-                            return order == BuildOrder.custom
-                                ? _Movable(build, index: index, key: ValueKey(build.directory), child: card)
-                                : card;
-                          }))),
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+                          if (all.length > 1)
+                            Wrap(spacing: 10, runSpacing: 10, children: [
+                              SeasonMenu(
+                                  versions: all.map((build) => build.version),
+                                  value: season,
+                                  onChanged: (value) => _season.value = value),
+                              _OrderMenu(order, all)
+                            ]),
+                          Expanded(child: _cards(builds, order, selected))
+                        ]))),
           if (selected != null) LaunchPanel(selected)
         ]);
+      });
+
+  Widget _cards(List<Build> builds, BuildOrder order, Build? selected) => CardGrid(
+      extent: 230,
+      count: builds.length,
+      builder: (context, index) {
+        final build = builds[index];
+        final own = order == BuildOrder.custom;
+        final card = _BuildCard(build,
+            key: ValueKey(build.directory),
+            selected: build == selected,
+            note: order == BuildOrder.played ? _plays(build.plays) : null,
+            before: own && index > 0 ? builds[index - 1] : null,
+            after: own ? builds.elementAtOrNull(index + 1) : null);
+        return own ? _Movable(build, index: index, key: ValueKey(build.directory), child: card) : card;
       });
 
   static Future<void> addFolder(BuildContext context) async {
     final folder = await getDirectoryPath(confirmButtonText: "Add");
     if (folder == null) return;
     final added = await Library.instance.addFolder(folder);
+    if (added.isNotEmpty) _season.value = null; // Otherwise the new ones could be hidden
     if (!context.mounted) return;
     showNotice(
         context,
@@ -87,17 +107,10 @@ class _OrderMenu extends StatelessWidget {
               onChanged: (_) => option.choose(builds),
               child: Text(option.label))
       ],
-      builder: (context, menu, _) {
-        void toggle() => menu.isOpen ? menu.close() : menu.open();
-        // The text only fits next to the title in a wide window
-        if (MediaQuery.sizeOf(context).width < 1150) {
-          return IconButton(tooltip: "Sort: ${order.label}", onPressed: toggle, icon: const Icon(Icons.sort));
-        }
-        return OutlinedButton.icon(
-            onPressed: toggle,
-            icon: const Icon(Icons.sort, size: 20),
-            label: Text(order.label, semanticsLabel: "Sort: ${order.label}"));
-      });
+      builder: (context, menu, _) => OutlinedButton.icon(
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          icon: const Icon(Icons.sort, size: 20),
+          label: Text(order.label, semanticsLabel: "Sort: ${order.label}")));
 }
 
 class _Empty extends StatelessWidget {

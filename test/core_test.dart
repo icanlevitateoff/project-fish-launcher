@@ -5,6 +5,7 @@ import 'package:fish_launcher/core/backend.dart';
 import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
+import 'package:fish_launcher/core/seasons.dart';
 import 'package:fish_launcher/core/game_settings.dart';
 import 'package:fish_launcher/core/sessions.dart';
 import 'package:flutter/services.dart';
@@ -121,6 +122,36 @@ void main() {
     expect(sorted(BuildOrder.oldest), ["4.5", "7.30", "10.40", "26.30"]);
     expect(sorted(BuildOrder.newest), ["26.30", "10.40", "7.30", "4.5"]);
     expect(sorted(BuildOrder.played), ["26.30", "4.5", "10.40", "7.30"]);
+  });
+
+  test("versions belong to a chapter and season", () {
+    String? label(String version) => switch (seasonFor(version)) {
+          null => null,
+          final season => SeasonFilter(season.chapter, season.name).label
+        };
+    expect(label("1.7.2"), "Chapter 1, Pre-season");
+    expect(label("1.8.0"), "Chapter 1, Season 1");
+    expect(label("1.10.0"), "Chapter 1, Season 1");
+    expect(label("1.11.0"), "Chapter 1, Season 2");
+    expect(label("2.5.0"), "Chapter 1, Season 2");
+    expect(label("10.40"), "Chapter 1, Season X");
+    expect(label("26.30"), "Chapter 4, Season 4");
+    expect(label("27.11 with mods"), "Chapter 4, Season OG");
+    expect(label("99.00"), null);
+    expect(label("My favourite"), null);
+    expect(const SeasonFilter(1).matches("4.5"), true);
+    expect(const SeasonFilter(1).matches("11.00"), false);
+    expect(const SeasonFilter(null).matches("My favourite"), true);
+    expect(chaptersOf(["26.30", "12.41", "Mine", "11.31", "11.00"]), {
+      2: ["Season 1", "Season 2"],
+      4: ["Season 4"],
+      null: <String>[]
+    });
+  });
+
+  test("every version to download has a season", () {
+    final catalog = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
+    expect([for (final entry in catalog) if (seasonFor(entry["version"]) == null) entry["version"]], isEmpty);
   });
 
   test("a manifest is a name in the usual archive or a full address", () {
