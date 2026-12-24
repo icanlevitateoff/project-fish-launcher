@@ -22,6 +22,8 @@ const List<String> _epicServers = [
   "https://egdownload.fastly-edge.com/Builds/Fortnite/CloudDir",
 ];
 
+const String kNewestSupportedVersion = "30.00";
+
 /// A version that can be downloaded: from Epic's servers if [manifest] is set, otherwise as an archive
 class CatalogEntry {
   final String version;
@@ -30,7 +32,8 @@ class CatalogEntry {
 
   const CatalogEntry(this.version, this.archive, this.manifest);
 
-  int get season => int.parse(version.split(".").first);
+  /// Newer than what the game server and backend are made for
+  bool get experimental => compareVersions(version, kNewestSupportedVersion) > 0;
 
   static Future<List<CatalogEntry>> load() async => [
         for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List)

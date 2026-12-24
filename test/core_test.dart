@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fish_launcher/core/backend.dart';
 import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
+import 'package:fish_launcher/core/downloads.dart';
 import 'package:fish_launcher/core/sessions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
@@ -70,6 +71,12 @@ void main() {
     copyBackend(from, to);
     expect(File(path.join(to, "index.js")).readAsStringSync(), "new");
     expect(File(path.join(to, "Config/config.ini")).readAsStringSync(), "mine");
+  });
+
+  test("only versions above 30.00 are experimental", () {
+    bool experimental(String version) => CatalogEntry(version, Uri(), null).experimental;
+    expect(["1.8", "9.41", "26.30", "30.00"].any(experimental), isFalse);
+    expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
   test("every download has a version and an address", () {
