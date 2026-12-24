@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/builds.dart';
+import '../core/seasons.dart';
 import '../core/sessions.dart';
 import '../core/settings.dart';
 import 'common.dart';
 import 'cover.dart';
+import 'season_menu.dart';
 import 'theme.dart';
 import 'version_card.dart';
 
@@ -14,14 +16,23 @@ import 'version_card.dart';
 class PlayPage extends StatelessWidget {
   final VoidCallback onBrowse;
 
+  /// Stays while the launcher is open. It isn't saved, so that no version seems to be missing the next time.
+  static final ValueNotifier<SeasonFilter?> _season = ValueNotifier(null);
+
   const PlayPage({super.key, required this.onBrowse});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: Listenable.merge([Library.instance, Settings.instance, Session.player, Session.server]),
+      listenable: Listenable.merge([Library.instance, Settings.instance, Session.player, Session.server, _season]),
       builder: (context, _) {
-        final library = Library.instance;
-        final selected = library.selected;
+        final all = Library.instance.builds;
+        final selected = Library.instance.selected;
+        final order = BuildOrder.current;
+        final season = all.any((build) => _season.value?.matches(build.version) ?? true) ? _season.value : null;
+        final builds = order.sort([
+          for (final build in all)
+            if (season?.matches(build.version) ?? true) build
+        ]);
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
               child: PageFrame(
@@ -32,23 +43,43 @@ class PlayPage extends StatelessWidget {
                         icon: const Icon(Icons.create_new_folder_outlined, size: 20),
                         label: const Text("Add folder")),
                   ],
-                  child: library.builds.isEmpty
+                  child: all.isEmpty
                       ? _Empty(onBrowse: onBrowse)
-                      : CardGrid(
-                          extent: 230,
-                          count: library.builds.length,
-                          builder: (context, index) {
-                            final build = library.builds[index];
-                            return _BuildCard(build, selected: build == selected);
-                          }))),
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+                          if (all.length > 1)
+                            Wrap(spacing: 10, runSpacing: 10, children: [
+                              SeasonMenu(
+                                  versions: all.map((build) => build.version),
+                                  value: season,
+                                  onChanged: (value) => _season.value = value),
+                              _OrderMenu(order, all)
+                            ]),
+                          Expanded(child: _cards(builds, order, selected))
+                        ]))),
           if (selected != null) LaunchPanel(selected)
         ]);
+      });
+
+  Widget _cards(List<Build> builds, BuildOrder order, Build? selected) => CardGrid(
+      extent: 230,
+      count: builds.length,
+      builder: (context, index) {
+        final build = builds[index];
+        final own = order == BuildOrder.custom;
+        final card = _BuildCard(build,
+            key: ValueKey(build.directory),
+            selected: build == selected,
+            note: order == BuildOrder.played ? _plays(build.plays) : null,
+            before: own && index > 0 ? builds[index - 1] : null,
+            after: own ? builds.elementAtOrNull(index + 1) : null);
+        return own ? _Movable(build, index: index, key: ValueKey(build.directory), child: card) : card;
       });
 
   static Future<void> addFolder(BuildContext context) async {
     final folder = await getDirectoryPath(confirmButtonText: "Add");
     if (folder == null) return;
     final added = await Library.instance.addFolder(folder);
+    if (added.isNotEmpty) _season.value = null; // Otherwise the new ones could be hidden
     if (!context.mounted) return;
     showNotice(
         context,
@@ -56,6 +87,30 @@ class PlayPage extends StatelessWidget {
             ? "No new versions in that folder. Pick the one that has FortniteGame and Engine in it."
             : "Added ${added.map((build) => build.version).join(", ")}");
   }
+}
+
+String _plays(int count) => switch (count) { 0 => "Not played yet", 1 => "Played once", _ => "Played $count times" };
+
+class _OrderMenu extends StatelessWidget {
+  final BuildOrder order;
+  final List<Build> builds;
+
+  const _OrderMenu(this.order, this.builds);
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+      menuChildren: [
+        for (final option in BuildOrder.values)
+          RadioMenuButton(
+              value: option,
+              groupValue: order,
+              onChanged: (_) => option.choose(builds),
+              child: Text(option.label))
+      ],
+      builder: (context, menu, _) => OutlinedButton.icon(
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          icon: const Icon(Icons.sort, size: 20),
+          label: Text(order.label, semanticsLabel: "Sort: ${order.label}")));
 }
 
 class _Empty extends StatelessWidget {
@@ -80,31 +135,119 @@ class _Empty extends StatelessWidget {
           ])));
 }
 
+/// A card that can be dragged onto another one to take its place
+class _Movable extends StatefulWidget {
+  final Build build_;
+  final int index;
+  final Widget child;
+
+  const _Movable(this.build_, {super.key, required this.index, required this.child});
+
+  @override
+  State<_Movable> createState() => _MovableState();
+}
+
+class _MovableState extends State<_Movable> with AutomaticKeepAliveClientMixin {
+  static const _dragScale = 0.6;
+
+  EdgeDraggingAutoScroller? _scroller;
+
+  // Otherwise the drag would lose its card once that scrolls out of view
+  @override
+  bool get wantKeepAlive => _scroller != null;
+
+  void _start() {
+    _scroller = EdgeDraggingAutoScroller(Scrollable.of(context), velocityScalar: 30);
+    updateKeepAlive();
+  }
+
+  void _end() {
+    _scroller?.stopAutoScroll();
+    _scroller = null;
+    updateKeepAlive();
+  }
+
+  @override
+  void dispose() {
+    _scroller?.stopAutoScroll();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return LayoutBuilder(
+        builder: (context, size) => DragTarget<(Build, int)>(
+            onWillAcceptWithDetails: (details) => details.data.$1 != widget.build_,
+            onAcceptWithDetails: (details) => BuildOrder.move(Library.instance.builds, details.data.$1, widget.build_),
+            builder: (context, dragged, _) => Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+                  Draggable<(Build, int)>(
+                      data: (widget.build_, widget.index),
+                      maxSimultaneousDrags: 1,
+                      onDragStarted: _start,
+                      onDragUpdate: (details) => _scroller?.startAutoScrollIfNecessary(
+                          Rect.fromCenter(center: details.globalPosition, width: 1, height: 120)),
+                      onDragEnd: (_) => _end(),
+                      // Smaller, so that it doesn't hide where it will go
+                      dragAnchorStrategy: (card, context, position) => childDragAnchorStrategy(card, context, position) * _dragScale,
+                      feedback: SizedBox(
+                          width: size.maxWidth * _dragScale,
+                          height: size.maxHeight * _dragScale,
+                          child: FittedBox(
+                              child: SizedBox(
+                                  width: size.maxWidth,
+                                  height: size.maxHeight,
+                                  child: Material(type: MaterialType.transparency, child: widget.child)))),
+                      childWhenDragging: Opacity(opacity: 0.3, child: widget.child),
+                      child: widget.child),
+                  // The side it will end up on
+                  if (dragged.firstOrNull case (_, final from))
+                    Positioned(
+                        top: 0,
+                        bottom: 0,
+                        width: 8,
+                        left: from > widget.index ? -4 : null,
+                        right: from < widget.index ? -4 : null,
+                        child: DecoratedBox(
+                            decoration: BoxDecoration(color: context.palette.mark, borderRadius: BorderRadius.circular(4))))
+                ])));
+  }
+}
+
 class _BuildCard extends StatelessWidget {
   final Build build_;
   final bool selected;
+  final String? note;
 
-  const _BuildCard(this.build_, {required this.selected});
+  /// The neighbours in the player's own order
+  final Build? before, after;
+
+  const _BuildCard(this.build_, {super.key, required this.selected, this.note, this.before, this.after});
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
         CardShell(
             selected: selected,
-            label: "Fortnite ${build_.version}",
+            label: ["Fortnite ${build_.version}", ?note].join(", "),
             onTap: () => Library.instance.select(build_),
             child: ExcludeSemantics(
                 child: Stack(fit: StackFit.expand, children: [
               Cover(version: build_.version, build: build_),
-              CoverLabel(build_.version),
+              CoverLabel(build_.version, note: note),
             ]))),
-        Positioned(top: 8, right: 8, child: _BuildMenu(build_))
+        Positioned(top: 8, right: 8, child: _BuildMenu(build_, before: before, after: after))
       ]);
 }
 
 class _BuildMenu extends StatelessWidget {
   final Build build_;
+  final Build? before, after;
 
-  const _BuildMenu(this.build_);
+  const _BuildMenu(this.build_, {this.before, this.after});
+
+  /// The same as dragging, for the keyboard and screen readers
+  PopupMenuItem<VoidCallback> _move(String label, Build target) =>
+      PopupMenuItem(value: () => BuildOrder.move(Library.instance.builds, build_, target), child: Text(label));
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
@@ -116,6 +259,8 @@ class _BuildMenu extends StatelessWidget {
           icon: const Icon(Icons.more_horiz, color: Colors.white, size: 20),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
+                if (before != null) _move("Move back", before!),
+                if (after != null) _move("Move forward", after!),
                 PopupMenuItem(value: () => launchUrl(Uri.directory(build_.directory)), child: const Text("Open folder")),
                 PopupMenuItem(value: _pickPicture, child: const Text("Change picture")),
                 if (build_.picture != null)

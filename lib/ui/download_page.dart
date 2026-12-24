@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/builds.dart';
 import '../core/downloads.dart';
+import '../core/seasons.dart';
 import '../core/settings.dart';
 import 'common.dart';
 import 'cover.dart';
+import 'season_menu.dart';
 import 'theme.dart';
 import 'version_card.dart';
 
@@ -19,50 +21,62 @@ class DownloadPage extends StatefulWidget {
 class _DownloadPageState extends State<DownloadPage> {
   static final Future<List<CatalogEntry>> _catalog = CatalogEntry.load();
   String _search = "";
+  SeasonFilter? _season;
 
   @override
-  Widget build(BuildContext context) => PageFrame(
-      title: "Download",
-      actions: [
-        SizedBox(
-            width: 260,
-            child: TextField(
-                decoration: const InputDecoration(hintText: "Find a version", prefixIcon: Icon(Icons.search)),
-                onChanged: (value) => setState(() => _search = value.trim())))
-      ],
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
-        const SettingSwitch("show_experimental",
-            label: "Experimental/Unsupported versions",
-            help: "Show versions above $kNewestSupportedVersion. They may not start or work properly."),
-        Expanded(child: ListenableBuilder(listenable: Settings.instance, builder: (context, _) => _versions()))
-      ]));
+  Widget build(BuildContext context) => FutureBuilder(
+      future: _catalog,
+      builder: (context, snapshot) => ListenableBuilder(
+          listenable: Listenable.merge([Settings.instance, Downloads.instance, Library.instance]),
+          builder: (context, _) => _page(snapshot.data)));
 
-  Widget _versions() => FutureBuilder(
-          future: _catalog,
-          builder: (context, snapshot) {
-            final showAll = Settings.instance.get("show_experimental", false);
-            final matches = [
-              for (final entry in snapshot.data ?? const <CatalogEntry>[])
-                if (entry.version.startsWith(_search)) entry
-            ];
-            // One that is being downloaded stays in view, so it can still be paused
-            final entries = [
-              for (final entry in matches)
-                if (showAll || !entry.experimental || Downloads.instance.byVersion.containsKey(entry.version)) entry
-            ];
-            if (entries.isEmpty && matches.isNotEmpty) {
-              return Text("$_search is an experimental version. Turn on the switch above to see it.");
-            }
-            if (snapshot.hasData && entries.isEmpty) {
-              return Text("There is no version $_search to download. Try a number like 10.40.");
-            }
-            return ListenableBuilder(
-                listenable: Listenable.merge([Downloads.instance, Library.instance]),
-                builder: (context, _) => CardGrid(
-                    extent: 272,
-                    count: entries.length,
-                    builder: (context, index) => _EntryCard(entries[index], key: ValueKey(entries[index].version))));
-          });
+  Widget _page(List<CatalogEntry>? catalog) {
+    final showAll = Settings.instance.get("show_experimental", false);
+    // One that is being downloaded stays in view, so it can still be paused
+    bool shown(CatalogEntry entry) =>
+        showAll || !entry.experimental || Downloads.instance.byVersion.containsKey(entry.version);
+    final offered = [...?catalog?.where(shown)];
+    // It may be a season of experimental versions, which were hidden after it was chosen
+    final season = offered.any((entry) => _season?.matches(entry.version) ?? true) ? _season : null;
+    return PageFrame(
+        title: "Download",
+        actions: [
+          SeasonMenu(
+              versions: offered.map((entry) => entry.version),
+              value: season,
+              onChanged: (value) => setState(() => _season = value)),
+          SizedBox(
+              width: 220,
+              child: TextField(
+                  decoration: const InputDecoration(hintText: "Find a version", prefixIcon: Icon(Icons.search)),
+                  onChanged: (value) => setState(() => _search = value.trim())))
+        ],
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
+          const SettingSwitch("show_experimental",
+              label: "Experimental/Unsupported versions",
+              help: "Show versions above $kNewestSupportedVersion. They may not start or work properly."),
+          if (catalog != null) Expanded(child: _versions(catalog, offered, season))
+        ]));
+  }
+
+  Widget _versions(List<CatalogEntry> catalog, List<CatalogEntry> offered, SeasonFilter? season) {
+    bool found(CatalogEntry entry) => entry.version.startsWith(_search);
+    final entries = [
+      for (final entry in offered)
+        if (found(entry) && (season?.matches(entry.version) ?? true)) entry
+    ];
+    if (entries.isEmpty) {
+      return Text(offered.any(found)
+          ? "There is no version $_search in ${season!.label}. Choose All seasons above to see it."
+          : catalog.any(found)
+              ? "$_search is an experimental version. Turn on the switch above to see it."
+              : "There is no version $_search to download. Try a number like 10.40.");
+    }
+    return CardGrid(
+        extent: 272,
+        count: entries.length,
+        builder: (context, index) => _EntryCard(entries[index], key: ValueKey(entries[index].version)));
+  }
 }
 
 class _EntryCard extends StatelessWidget {

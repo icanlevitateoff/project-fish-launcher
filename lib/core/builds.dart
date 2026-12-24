@@ -19,13 +19,16 @@ class Build {
   /// A picture the player chose for the card
   final String? picture;
 
-  const Build({required this.directory, required this.version, this.picture});
+  /// How often it was played, counted from the moment a game is signed in
+  final int plays;
+
+  const Build({required this.directory, required this.version, this.picture, this.plays = 0});
 
   factory Build.fromJson(Map<String, dynamic> json) =>
-      Build(directory: json["directory"], version: json["version"], picture: json["picture"]);
+      Build(directory: json["directory"], version: json["version"], picture: json["picture"], plays: json["plays"] is int ? json["plays"] : 0);
 
   Map<String, dynamic> toJson() =>
-      {"directory": directory, "version": version, if (picture != null) "picture": picture};
+      {"directory": directory, "version": version, if (picture != null) "picture": picture, if (plays > 0) "plays": plays};
 
   bool get exists => Directory(directory).existsSync();
 
@@ -45,6 +48,58 @@ int compareVersions(String first, String second) {
     if (a[i] != b[i]) return a[i].compareTo(b[i]);
   }
   return a.length != b.length ? a.length.compareTo(b.length) : first.compareTo(second);
+}
+
+enum BuildOrder {
+  oldest("Oldest version first"),
+  newest("Newest version first"),
+  played("Most played first"),
+  custom("Your own order");
+
+  final String label;
+
+  const BuildOrder(this.label);
+
+  static BuildOrder get current => values.asNameMap()[Settings.instance.get("play_order", "")] ?? oldest;
+
+  List<Build> sort(List<Build> builds) {
+    int version(Build a, Build b) => compareVersions(a.version, b.version);
+    return builds.toList()
+      ..sort(switch (this) {
+        oldest => version,
+        newest => (a, b) => version(b, a),
+        // Among the ones played equally often, such as never, the newest comes first
+        played => (a, b) => a.plays != b.plays ? b.plays.compareTo(a.plays) : version(b, a),
+        custom => _byPlace(version),
+      });
+  }
+
+  /// Versions that were never moved come last
+  static int Function(Build, Build) _byPlace(int Function(Build, Build) otherwise) {
+    final places = {for (final (index, directory) in _places.indexed) directory: index};
+    int place(Build build) => places[build.directory] ?? places.length;
+    return (a, b) => place(a) != place(b) ? place(a).compareTo(place(b)) : otherwise(a, b);
+  }
+
+  static List<String> get _places => Settings.instance.get<List>("play_places", const []).whereType<String>().toList();
+
+  /// Shows [builds] in this order from now on. The player's own order begins as the one that was shown before it.
+  void choose(List<Build> builds) {
+    if (this == custom && _places.isEmpty) _keep(current.sort(builds));
+    Settings.instance.set("play_order", name);
+  }
+
+  static void _keep(List<Build> builds) =>
+      Settings.instance.set("play_places", [for (final build in builds) build.directory]);
+
+  /// Puts [build] in the place of [target], and the ones between them one place closer to where it was
+  static void move(List<Build> builds, Build build, Build target) {
+    final order = custom.sort(builds);
+    int place(Build wanted) => order.indexWhere((other) => other.directory == wanted.directory);
+    final from = place(build), to = place(target);
+    if (from == -1 || to == -1 || from == to) return;
+    _keep(order..insert(to, order.removeAt(from)));
+  }
 }
 
 class Library extends ChangeNotifier {
@@ -100,13 +155,23 @@ class Library extends ChangeNotifier {
     _store();
   }
 
+  void countPlay(Build build) {
+    // It may have been renamed since the game started
+    final index = builds.indexWhere((other) => other.directory == build.directory);
+    if (index == -1) return;
+    final Build(:directory, :version, :picture, :plays) = builds[index];
+    builds[index] = Build(directory: directory, version: version, picture: picture, plays: plays + 1);
+    _store();
+  }
+
   void change(Build build, {String? version, String? picture, bool defaultPicture = false}) {
     final index = builds.indexOf(build);
     if (index == -1) return;
     builds[index] = Build(
         directory: build.directory,
         version: version ?? build.version,
-        picture: defaultPicture ? null : picture ?? build.picture);
+        picture: defaultPicture ? null : picture ?? build.picture,
+        plays: build.plays);
     _store();
   }
 }

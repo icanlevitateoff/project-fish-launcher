@@ -38,19 +38,30 @@ class CoverLabel extends StatelessWidget {
   final String version;
   final double size, inset;
 
-  const CoverLabel(this.version, {super.key, this.size = 40, this.inset = 14});
+  /// A small line under the version
+  final String? note;
+
+  const CoverLabel(this.version, {super.key, this.note, this.size = 40, this.inset = 14});
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final title = Text(version,
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, color: Colors.white));
+    return Container(
       alignment: Alignment.bottomLeft,
       padding: EdgeInsets.fromLTRB(inset, 0, inset, 10),
       decoration: BoxDecoration(
           gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
               stops: const [0.35, 1],
               colors: [const Color(0x00000000), context.palette.highContrast ? const Color(0xFF000000) : const Color(0xD9000000)])),
-      child: Text(version,
-          maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, color: Colors.white)));
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // A number gets smaller on a narrow card, since "10...." says nothing. Only longer names are cut off.
+        if (version.length <= 6) FittedBox(fit: BoxFit.scaleDown, child: title) else title,
+        if (note != null)
+          Text(note!, style: Theme.of(context).textTheme.bodySmall!.copyWith(color: Colors.white))
+      ]));
+  }
 }
 
 /// An island with height lines and the storm closing in. The season picks the colours, the update the shape.

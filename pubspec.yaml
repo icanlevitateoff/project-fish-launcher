@@ -1,6 +1,6 @@
 name: fish_launcher
 description: Play and host Fortnite private servers on Linux and Windows
-version: 1.0.0-a3
+version: 1.0.0-a4
 publish_to: 'none'
 
 environment:
