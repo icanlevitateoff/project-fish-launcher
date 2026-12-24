@@ -88,18 +88,7 @@ class _EntryCard extends StatelessWidget {
   }
 
   Widget _action(BuildContext context, Download? download, bool installed) {
-    if (download != null && download.active) return _Progress(download);
-    if (download != null && download.stage == DownloadStage.paused) {
-      return OutlinedButton.icon(onPressed: download.run, icon: const Icon(Icons.play_arrow, size: 20), label: const Text("Continue"));
-    }
-    if (download != null && download.stage == DownloadStage.failed) {
-      return Tooltip(
-          message: download.error,
-          child: OutlinedButton.icon(
-              onPressed: download.run,
-              icon: Icon(Icons.error, size: 20, color: context.palette.bad),
-              label: const Text("Try again")));
-    }
+    if (download != null && !download.finished) return DownloadControls(download);
     if (installed) return const Align(child: StatusLine("In your versions", good: true));
     return FutureBuilder(
         future: ArchiveSizes.of(entry),
@@ -119,13 +108,25 @@ class _EntryCard extends StatelessWidget {
   }
 }
 
-class _Progress extends StatelessWidget {
+/// What a download that isn't finished is doing, and the button to pause it or go on
+class DownloadControls extends StatelessWidget {
   final Download download;
 
-  const _Progress(this.download);
+  const DownloadControls(this.download, {super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (download.stage == DownloadStage.paused) {
+      return OutlinedButton.icon(onPressed: download.run, icon: const Icon(Icons.play_arrow, size: 20), label: const Text("Continue"));
+    }
+    if (download.stage == DownloadStage.failed) {
+      return Tooltip(
+          message: download.error,
+          child: OutlinedButton.icon(
+              onPressed: download.run,
+              icon: Icon(Icons.error, size: 20, color: context.palette.bad),
+              label: const Text("Try again")));
+    }
     final unpacking = download.stage == DownloadStage.unpacking;
     final progress = download.progress;
     return Row(children: [

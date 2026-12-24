@@ -80,6 +80,7 @@ class Download extends ChangeNotifier {
   Download(this.entry, this.directory);
 
   bool get active => stage == DownloadStage.downloading || stage == DownloadStage.unpacking;
+  bool get finished => stage == DownloadStage.done;
 
   void _update(DownloadStage value, {String? failure}) {
     stage = value;
@@ -243,6 +244,12 @@ class Downloads extends ChangeNotifier {
   Downloads._();
 
   final Map<String, Download> byVersion = {};
+
+  /// Everything that was started and isn't finished, paused and failed ones too
+  List<Download> get unfinished => [
+        for (final download in byVersion.values)
+          if (!download.finished) download
+      ];
 
   void start(CatalogEntry entry, String parent) {
     final download = Download(entry, path.join(parent, "Fortnite ${entry.version}"));
