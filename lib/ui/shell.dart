@@ -43,7 +43,10 @@ class _ShellState extends State<Shell> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
             Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-                child: Text("Project FISH", style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: 32))),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text("Project FISH", style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: 32)))),
             for (final (index, (icon, label)) in _items.indexed)
               _NavigationItem(icon: icon, label: label, selected: index == _page, onTap: () => setState(() => _page = index)),
             const Spacer(),

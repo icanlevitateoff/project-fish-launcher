@@ -7,8 +7,10 @@ import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
 import 'package:fish_launcher/core/game_settings.dart';
 import 'package:fish_launcher/core/sessions.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:fish_launcher/ui/konami.dart';
 
 void main() {
   late Directory temporary;
@@ -86,6 +88,22 @@ void main() {
     copyBackend(from, to);
     expect(File(path.join(to, "index.js")).readAsStringSync(), "new");
     expect(File(path.join(to, "Config/config.ini")).readAsStringSync(), "mine");
+  });
+
+  test("the Konami code works once per entry and only in full", () {
+    var entered = 0;
+    final code = KonamiCode(() => entered++);
+    bool press(LogicalKeyboardKey key) =>
+        code.onKey(KeyDownEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: key, timeStamp: Duration.zero));
+    const up = LogicalKeyboardKey.arrowUp, down = LogicalKeyboardKey.arrowDown;
+    const left = LogicalKeyboardKey.arrowLeft, right = LogicalKeyboardKey.arrowRight;
+    const b = LogicalKeyboardKey.keyB, a = LogicalKeyboardKey.keyA;
+    // One up too many at the start still counts
+    final handled = [up, up, up, down, down, left, right, left, right, b, a].map(press).toList();
+    expect(entered, 1);
+    expect(handled, [...List.filled(9, false), true, true]);
+    expect([b, a, up, up, down, down, left, right, left, b, a].map(press), everyElement(isFalse));
+    expect(entered, 1);
   });
 
   test("only versions above 30.00 are experimental", () {

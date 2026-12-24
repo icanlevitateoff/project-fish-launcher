@@ -12,6 +12,7 @@ import 'core/downloads.dart';
 import 'core/log.dart';
 import 'core/sessions.dart';
 import 'core/settings.dart';
+import 'ui/konami.dart';
 import 'ui/settings_page.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -55,6 +56,7 @@ Future<void> main(List<String> arguments) async {
   };
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(["Barlow"], await rootBundle.loadString("fonts/OFL.txt"));
+    yield LicenseEntryWithLineBreaks(["Noto"], await rootBundle.loadString("fonts/OFL-FishDings.txt"));
   });
   Future<void> cleanUp() async {
     Downloads.instance.stopAll();
@@ -71,6 +73,7 @@ Future<void> main(List<String> arguments) async {
   if (!Platform.isWindows) {
     ProcessSignal.sigterm.watch().first.then((_) => cleanUp()).whenComplete(() => exit(0));
   }
+  HardwareKeyboard.instance.addHandler(KonamiCode(() => Settings.instance.set("wingdings", true)).onKey);
   runApp(const FishLauncher());
 
   for (final (flag, session) in [("--host", Session.server), ("--launch", Session.player)]) {
@@ -95,6 +98,6 @@ class FishLauncher extends StatelessWidget {
       builder: (context, _) => MaterialApp(
           title: "Project FISH Launcher",
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(light: Settings.instance.lightMode, contrast: Settings.instance.highContrast),
+          theme: buildTheme(light: Settings.instance.lightMode, contrast: Settings.instance.highContrast, wingdings: Settings.instance.wingdings),
           home: const Shell()));
 }

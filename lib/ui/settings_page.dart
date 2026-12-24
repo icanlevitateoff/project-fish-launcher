@@ -25,11 +25,14 @@ class SettingsPage extends StatelessWidget {
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const Section(title: "Appearance", children: [
-                    SettingSwitch("light_mode", label: "Light mode", help: "Dark text on a light background."),
-                    SettingSwitch("high_contrast",
+                  ListenableBuilder(listenable: Settings.instance, builder: (context, _) => Section(title: "Appearance", children: [
+                    const SettingSwitch("light_mode", label: "Light mode", help: "Dark text on a light background."),
+                    const SettingSwitch("high_contrast",
                         label: "High contrast", help: "Plain black and white, with strong outlines. Works with light mode too."),
-                  ]),
+                    if (Settings.instance.wingdings && Settings.instance.lightMode && Settings.instance.highContrast)
+                      // Whoever gets this far may read it
+                      const SettingSwitch("wingdings", label: "Wingdings", help: "You did this to yourself.", font: "Barlow"),
+                  ])),
                   if (Platform.isLinux)
                     const Section(title: "Proton", children: [
                       SettingField("proton_path",

@@ -109,9 +109,9 @@ class _SettingFieldState extends State<SettingField> {
 class SettingSwitch extends StatelessWidget {
   final String label, name;
   final bool fallback;
-  final String? help;
+  final String? help, font;
 
-  const SettingSwitch(this.name, {super.key, required this.label, this.fallback = false, this.help});
+  const SettingSwitch(this.name, {super.key, required this.label, this.fallback = false, this.help, this.font});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -125,8 +125,8 @@ class SettingSwitch extends StatelessWidget {
                 child: Row(spacing: 16, children: [
                   Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(label, style: Theme.of(context).textTheme.titleMedium),
-                    if (help != null) Text(help!, style: Theme.of(context).textTheme.bodySmall)
+                    Text(label, style: Theme.of(context).textTheme.titleMedium!.copyWith(fontFamily: font)),
+                    if (help != null) Text(help!, style: Theme.of(context).textTheme.bodySmall!.copyWith(fontFamily: font))
                   ])),
                   Switch(value: value, onChanged: (value) => Settings.instance.set(name, value))
                 ])));

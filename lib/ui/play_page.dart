@@ -213,8 +213,8 @@ class LaunchPanel extends StatelessWidget {
                             onPressed: session.stop,
                             child: Text(session.state == SessionState.running ? "Close game" : "Cancel"))
                         : FilledButton(
-                            style: const ButtonStyle(textStyle: WidgetStatePropertyAll(TextStyle(
-                                fontFamily: kDisplayFont, fontSize: 26, fontWeight: FontWeight.w700))),
+                            style: ButtonStyle(textStyle: WidgetStatePropertyAll(
+                                Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: 26))),
                             onPressed: () => launchGame(context, build_),
                             child: Text("Launch ${build_.version}", maxLines: 1, overflow: TextOverflow.ellipsis)))
               ]))
