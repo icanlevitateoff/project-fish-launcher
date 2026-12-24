@@ -31,7 +31,7 @@ List<String> splitArguments(String text) =>
     RegExp(r'(?:[^\s"]|"[^"]*")+').allMatches(text).map((match) => match[0]!).toList();
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
-List<String> gameArguments({required Role role, required String name, required String custom, String savedFolder = "", bool headless = false, bool verbose = false}) {
+List<String> gameArguments({required Role role, required String name, required String custom, bool headless = false, bool verbose = false}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -51,7 +51,6 @@ List<String> gameArguments({required Role role, required String name, required S
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
-      if (savedFolder.isNotEmpty) "$kSavedFolderArgument=$savedFolder",
       if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi"],
       if (verbose) "-log",
     ])
@@ -97,6 +96,9 @@ class Session extends ChangeNotifier {
 
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
+
+  /// The season's folder that the game saves into, while it is starting or running
+  String? _savedFolder;
 
   final List<ProtonProcess> _processes = [];
   int _run = 0;
@@ -147,15 +149,26 @@ class Session extends ChangeNotifier {
         throw "Another program is using port ${settings.gamePort}. Close it, or change the port on the Host page.";
       }
 
-      final hosting = role == Role.server;
-      final season = savedFolderSuffix(await seasonOfBuild(target));
-      // A server without a picture or sound shouldn't change what the player chose
-      final folder = hosting && season.isNotEmpty ? "${season}server" : season;
-      final saved = savedFolder(folder);
-      if (!hosting) await bringSharedSettings(saved, shared: savedFolder(""));
-      if (Platform.isLinux) await syncDeveloperLogConfig(settings.developerMode, saved);
-      if (Platform.isLinux) await skipFirstBenchmark(gameSettingsFile(saved));
-      if (run != _run) return;
+      if (Platform.isLinux) {
+        final folder = savedFolderName(await seasonOfBuild(target));
+        if (run != _run) return;
+        final other = role == Role.player ? Session.server : player;
+        bool conflict() => other._savedFolder != null && other._savedFolder != folder;
+        // It was stopped, but its processes need a moment to go away
+        while (conflict() && !other.active) {
+          await Future.delayed(const Duration(milliseconds: 200));
+          if (run != _run) return;
+        }
+        if (conflict()) {
+          throw "${other.build!.version} is still running, and it's from another season. Stop it first, so the two don't mix up their settings.";
+        }
+        _savedFolder = folder;
+        final saved = useSavedFolder(folder);
+        await bringSharedSettings(saved);
+        await syncDeveloperLogConfig(settings.developerMode, saved);
+        await skipFirstBenchmark(gameSettingsFile(saved));
+        if (run != _run) return;
+      }
 
       // NVIDIA's crash helper makes old versions crash
       final aftermath = target.executable("GFSDK_Aftermath_Lib.dll");
@@ -181,13 +194,13 @@ class Session extends ChangeNotifier {
       }
       _installing = Completer();
 
+      final hosting = role == Role.server;
       final game = await _launch(
           executable,
           gameArguments(
               role: role,
               name: hosting ? "Server" : _accountName(settings.playerName),
               custom: hosting ? settings.hostArguments : settings.playArguments,
-              savedFolder: folder,
               headless: settings.hostHeadless,
               verbose: settings.developerMode),
           // Old OpenSSL crashes on newer Intel processors without this
@@ -287,8 +300,11 @@ class Session extends ChangeNotifier {
     _set(SessionState.idle, reason, failure: failure);
     if (role == Role.server) stopsWithPlayer = false;
     if (role == Role.player && server.stopsWithPlayer) unawaited(server.stop());
+    final stopped = _run;
     await Future.wait(processes.map((process) => process.exitCode))
         .timeout(const Duration(seconds: 10), onTimeout: () => const []);
+    // Not earlier, because the game saves into it until it is gone
+    if (_run == stopped) _savedFolder = null;
   }
 }
 
