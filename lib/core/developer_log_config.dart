@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
-import 'broker.dart';
 import 'log.dart';
 
 /// Log verbosity a client gets in Developer mode. Shipping clients (26.30)
@@ -14,17 +13,11 @@ const Map<String, String> kDeveloperLogCategories = {
 
 const String _kSection = "[Core.Log]";
 
-File get developerLogConfigFile => File(path.join(
-    ProtonSettings.prefixDirectory.path,
-    "drive_c", "users", "steamuser", "AppData", "Local",
-    "FortniteGame", "Saved", "Config", "WindowsClient", "Engine.ini"
-));
-
 /// Adds [kDeveloperLogCategories] to [Core.Log] when [enabled], otherwise
 /// removes them again (and the section, if nothing else is left in it).
 /// Every other line of the file is kept.
-Future<void> syncDeveloperLogConfig(bool enabled, {File? file}) async {
-  final target = file ?? developerLogConfigFile;
+Future<void> syncDeveloperLogConfig(bool enabled, Directory saved) async {
+  final target = File(path.join(saved.path, "Config", "WindowsClient", "Engine.ini"));
   final exists = await target.exists();
   if(!exists && !enabled) {
     return;

@@ -6,6 +6,7 @@ import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
 import 'package:fish_launcher/core/seasons.dart';
+import 'package:fish_launcher/core/game_data.dart';
 import 'package:fish_launcher/core/game_settings.dart';
 import 'package:fish_launcher/core/sessions.dart';
 import 'package:flutter/services.dart';
@@ -66,14 +67,14 @@ void main() {
 
   test("the graphics test is only skipped when it has not run", () async {
     final file = File(path.join(temporary.path, "new", "GameUserSettings.ini"));
-    await skipFirstBenchmark(file: file);
+    await skipFirstBenchmark(file);
     expect(file.readAsStringSync(), contains("[/Script/FortniteGame.FortGameUserSettings]\nInitialBenchmarkState=1"));
     file.writeAsStringSync("[/Script/FortniteGame.FortGameUserSettings]\r\nA=1\r\nInitialBenchmarkState=-1\r\n[ScalabilityGroups]\r\nB=2\r\n");
-    await skipFirstBenchmark(file: file);
+    await skipFirstBenchmark(file);
     expect(file.readAsStringSync(), "[/Script/FortniteGame.FortGameUserSettings]\nA=1\nInitialBenchmarkState=1\n[ScalabilityGroups]\nB=2\n");
     const measured = "[/Script/FortniteGame.FortGameUserSettings]\r\nInitialBenchmarkState=2\r\n";
     file.writeAsStringSync(measured);
-    await skipFirstBenchmark(file: file);
+    await skipFirstBenchmark(file);
     expect(file.readAsStringSync(), measured);
   });
 
@@ -152,6 +153,39 @@ void main() {
   test("every version to download has a season", () {
     final catalog = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
     expect([for (final entry in catalog) if (seasonFor(entry["version"]) == null) entry["version"]], isEmpty);
+  });
+
+  test("every season saves into its own folder", () async {
+    String folder(String version) => savedFolderSuffix(seasonFor(version));
+    expect(folder("1.7.2"), "c1preseason");
+    expect(folder("10.40"), "c1sx");
+    expect(folder("26.30"), "c4s4");
+    expect(folder("27.11"), "c4sog");
+    expect(folder("32.11"), "c5chapter2remix");
+    expect(folder("99.00"), "");
+    final catalog = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
+    final seasons = {for (final entry in catalog) folder(entry["version"]): seasonFor(entry["version"])};
+    expect(seasons.keys, everyElement(matches(r"^[a-z0-9]+$")), reason: "the game refuses anything else");
+    expect({for (final season in seasons.values) "${season!.chapter} ${season.name}"}, hasLength(seasons.length));
+
+    expect(gameArguments(role: Role.player, name: "A", custom: "", savedFolder: "c4s4"), contains("-saveddirsuffix=c4s4"));
+    expect(gameArguments(role: Role.player, name: "A", custom: "-saveddirsuffix=mine", savedFolder: "c4s4"),
+        isNot(contains("-saveddirsuffix=c4s4")));
+    expect((await seasonOfBuild(const Build(directory: "/games/26.30-CL-28688692", version: "Favourite")))?.name, "Season 4");
+  });
+
+  test("a season begins with the settings that were shared before, once", () async {
+    final shared = Directory(path.join(temporary.path, "Saved")), season = Directory(path.join(temporary.path, "Saved_c4s4"));
+    await bringSharedSettings(season, shared: shared);
+    expect(season.existsSync(), false);
+    gameSettingsFile(shared)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync("old");
+    await bringSharedSettings(season, shared: shared);
+    expect(gameSettingsFile(season).readAsStringSync(), "old");
+    gameSettingsFile(season).writeAsStringSync("mine");
+    await bringSharedSettings(season, shared: shared);
+    expect(gameSettingsFile(season).readAsStringSync(), "mine");
   });
 
   test("a manifest is a name in the usual archive or a full address", () {
