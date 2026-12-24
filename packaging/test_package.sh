@@ -4,6 +4,8 @@
 #
 #   packaging/test_package.sh dist/fish-launcher-linux-x64.{deb,rpm,AppImage}
 set -euo pipefail
+# With pipefail, a reader that stops early (head, grep -q or -m1) can fail the program that is still writing. So the
+# pipes below read everything.
 
 package="$(realpath "$1")"
 
@@ -41,24 +43,24 @@ case "$package" in
 esac
 
 echo "==> Launcher"
-XDG_DATA_HOME="$(mktemp -d)" timeout 60 xvfb-run -a "$launcher" --list | tee /dev/stderr | grep -q "No versions added yet"
+XDG_DATA_HOME="$(mktemp -d)" timeout 60 xvfb-run -a "$launcher" --list | tee /dev/stderr | grep "No versions added yet" >/dev/null
 
 echo "==> umu-run"
-"$bundle/tools/umu-run" --help | head -1
+"$bundle/tools/umu-run" --help | sed -n 1p
 
 echo "==> Backend"
 "$bundle/tools/node" --version
 test -f "$bundle/tools/backend/index.js"
 
 echo "==> Legendary downloader"
-"$bundle/tools/fish-legendary" --help | head -1
+"$bundle/tools/fish-legendary" --help | sed -n 1p
 
 echo "==> Download tools"
 if [[ "$package" == *.AppImage ]]; then
   PATH="$bundle/tools:$PATH"
-  unrar | grep -m1 UNRAR
+  unrar | grep UNRAR
 fi
-7z | grep -m1 7-Zip
+7z | grep 7-Zip
 
 # Ubuntu 24.04 and later only let the Steam Linux Runtime work if the package turned on bubblewrap's AppArmor profile
 if [[ "$package" == *.deb ]] && [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] &&

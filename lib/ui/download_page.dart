@@ -30,13 +30,29 @@ class _DownloadPageState extends State<DownloadPage> {
                 decoration: const InputDecoration(hintText: "Find a version", prefixIcon: Icon(Icons.search)),
                 onChanged: (value) => setState(() => _search = value.trim())))
       ],
-      child: FutureBuilder(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
+        const SettingSwitch("show_experimental",
+            label: "Experimental/Unsupported versions",
+            help: "Show versions above $kNewestSupportedVersion. They may not start or work properly."),
+        Expanded(child: ListenableBuilder(listenable: Settings.instance, builder: (context, _) => _versions()))
+      ]));
+
+  Widget _versions() => FutureBuilder(
           future: _catalog,
           builder: (context, snapshot) {
-            final entries = [
+            final showAll = Settings.instance.get("show_experimental", false);
+            final matches = [
               for (final entry in snapshot.data ?? const <CatalogEntry>[])
                 if (entry.version.startsWith(_search)) entry
             ];
+            // One that is being downloaded stays in view, so it can still be paused
+            final entries = [
+              for (final entry in matches)
+                if (showAll || !entry.experimental || Downloads.instance.byVersion.containsKey(entry.version)) entry
+            ];
+            if (entries.isEmpty && matches.isNotEmpty) {
+              return Text("$_search is an experimental version. Turn on the switch above to see it.");
+            }
             if (snapshot.hasData && entries.isEmpty) {
               return Text("There is no version $_search to download. Try a number like 10.40.");
             }
@@ -46,7 +62,7 @@ class _DownloadPageState extends State<DownloadPage> {
                     extent: 272,
                     count: entries.length,
                     builder: (context, index) => _EntryCard(entries[index], key: ValueKey(entries[index].version))));
-          }));
+          });
 }
 
 class _EntryCard extends StatelessWidget {

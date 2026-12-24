@@ -55,6 +55,9 @@ class Settings extends ChangeNotifier {
   bool get lightMode => get("light_mode", false);
   bool get highContrast => get("high_contrast", false);
 
+  /// Only the Konami code turns this on
+  bool get wingdings => get("wingdings", false);
+
   String get playerName => get("player_name", "Player");
 
   /// "server" also starts a game server here, "join" connects to someone else's

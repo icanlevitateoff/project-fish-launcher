@@ -4,9 +4,13 @@ import 'dart:io';
 import 'package:fish_launcher/core/backend.dart';
 import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
+import 'package:fish_launcher/core/downloads.dart';
+import 'package:fish_launcher/core/game_settings.dart';
 import 'package:fish_launcher/core/sessions.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:fish_launcher/ui/konami.dart';
 
 void main() {
   late Directory temporary;
@@ -46,6 +50,7 @@ void main() {
 
   test("reads what the game prints", () {
     expect(readSignal("LogOnline: [UOnlineAccountCommon::ContinueLoggingIn] Login: (Completed)"), Signal.signedIn);
+    expect(readSignal("LogOnlineAccount: [UOnlineAccountCommon::ContinueLoggingIn] Login: Signing in to Epic services... (LoggingIn)"), Signal.signingIn);
     expect(readSignal("TeamsLeft: 1"), Signal.matchOver);
     expect(readSignal("TeamsLeft: 12"), isNull);
     expect(readSignal("LogInit: hello"), isNull);
@@ -56,6 +61,19 @@ void main() {
     final changed = setIniValues(ini, "GameServer", {"ip": "203.0.113.7", "port": "7000"});
     expect(changed, "# note\n[GameServer]\nip=203.0.113.7\nport=7000\n\n[XMPP]\nport=80\n");
     expect(setIniValues("[A]\nx=1", "B", {"y": "2"}), "[A]\nx=1\n\n[B]\ny=2");
+  });
+
+  test("the graphics test is only skipped when it has not run", () async {
+    final file = File(path.join(temporary.path, "new", "GameUserSettings.ini"));
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), contains("[/Script/FortniteGame.FortGameUserSettings]\nInitialBenchmarkState=1"));
+    file.writeAsStringSync("[/Script/FortniteGame.FortGameUserSettings]\r\nA=1\r\nInitialBenchmarkState=-1\r\n[ScalabilityGroups]\r\nB=2\r\n");
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), "[/Script/FortniteGame.FortGameUserSettings]\nA=1\nInitialBenchmarkState=1\n[ScalabilityGroups]\nB=2\n");
+    const measured = "[/Script/FortniteGame.FortGameUserSettings]\r\nInitialBenchmarkState=2\r\n";
+    file.writeAsStringSync(measured);
+    await skipFirstBenchmark(file: file);
+    expect(file.readAsStringSync(), measured);
   });
 
   test("updating the backend keeps the player's files", () {
@@ -70,6 +88,28 @@ void main() {
     copyBackend(from, to);
     expect(File(path.join(to, "index.js")).readAsStringSync(), "new");
     expect(File(path.join(to, "Config/config.ini")).readAsStringSync(), "mine");
+  });
+
+  test("the Konami code works once per entry and only in full", () {
+    var entered = 0;
+    final code = KonamiCode(() => entered++);
+    bool press(LogicalKeyboardKey key) =>
+        code.onKey(KeyDownEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: key, timeStamp: Duration.zero));
+    const up = LogicalKeyboardKey.arrowUp, down = LogicalKeyboardKey.arrowDown;
+    const left = LogicalKeyboardKey.arrowLeft, right = LogicalKeyboardKey.arrowRight;
+    const b = LogicalKeyboardKey.keyB, a = LogicalKeyboardKey.keyA;
+    // One up too many at the start still counts
+    final handled = [up, up, up, down, down, left, right, left, right, b, a].map(press).toList();
+    expect(entered, 1);
+    expect(handled, [...List.filled(9, false), true, true]);
+    expect([b, a, up, up, down, down, left, right, left, b, a].map(press), everyElement(isFalse));
+    expect(entered, 1);
+  });
+
+  test("only versions above 30.00 are experimental", () {
+    bool experimental(String version) => CatalogEntry(version, Uri(), null).experimental;
+    expect(["1.8", "9.41", "26.30", "30.00"].any(experimental), isFalse);
+    expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
   test("every download has a version and an address", () {

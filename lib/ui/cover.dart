@@ -50,7 +50,7 @@ class CoverLabel extends StatelessWidget {
               colors: [const Color(0x00000000), context.palette.highContrast ? const Color(0xFF000000) : const Color(0xD9000000)])),
       child: Text(version,
           maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontFamily: kDisplayFont, fontWeight: FontWeight.w700, fontSize: size, height: 1, color: Colors.white)));
+          style: Theme.of(context).textTheme.headlineLarge!.copyWith(fontSize: size, color: Colors.white)));
 }
 
 /// An island with height lines and the storm closing in. The season picks the colours, the update the shape.

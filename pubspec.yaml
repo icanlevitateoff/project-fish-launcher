@@ -27,6 +27,7 @@ flutter:
   assets:
     - assets/versions.json
     - fonts/OFL.txt
+    - fonts/OFL-FishDings.txt
   fonts:
     - family: Barlow
       fonts:
@@ -35,6 +36,9 @@ flutter:
           weight: 500
         - asset: fonts/Barlow-SemiBold.ttf
           weight: 600
+    - family: FISH Dings
+      fonts:
+        - asset: fonts/FishDings.ttf
     - family: Barlow Condensed
       fonts:
         - asset: fonts/BarlowCondensed-SemiBold.ttf
