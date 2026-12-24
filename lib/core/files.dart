@@ -8,8 +8,8 @@ final Directory executableDirectory = File(Platform.resolvedExecutable).parent;
 final Directory toolsDirectory =
     Directory(Platform.environment["FISH_TOOLS"] ?? path.join(executableDirectory.path, "tools"));
 
-/// Where the launcher keeps its settings, logs, backend and Proton prefix
-final Directory dataDirectory = () {
+/// Where the launcher keeps its settings, logs, backend and Proton prefix. Tests set their own.
+Directory dataDirectory = () {
   final env = Platform.environment;
   if (Platform.isWindows) {
     return Directory(path.join(env["LOCALAPPDATA"] ?? Directory.systemTemp.path, "Project FISH Launcher"));

@@ -12,6 +12,7 @@ import 'fetch.dart';
 import 'files.dart';
 import 'linux_os.dart';
 import 'log.dart';
+import 'settings.dart';
 
 const String _manifests =
     "https://raw.githubusercontent.com/VastBlast/FortniteManifestArchive/main/Fortnite/Windows";
@@ -247,6 +248,13 @@ class Download extends ChangeNotifier {
   }
 }
 
+/// The version gets its own folder in [picked]. If that is such a folder itself, for example picked
+/// again to continue, it goes next to it and not inside.
+String downloadDirectory(String version, String picked) {
+  final parent = RegExp(r"^Fortnite \d+\.\d+$").hasMatch(path.basename(picked)) ? path.dirname(picked) : picked;
+  return path.join(parent, "Fortnite $version");
+}
+
 class Downloads extends ChangeNotifier {
   static final Downloads instance = Downloads._();
 
@@ -260,12 +268,46 @@ class Downloads extends ChangeNotifier {
           if (!download.finished) download
       ];
 
-  void start(CatalogEntry entry, String parent) {
-    final download = Download(entry, path.join(parent, "Fortnite ${entry.version}"));
-    byVersion[entry.version] = download;
-    download.addListener(notifyListeners);
+  /// Shows the unfinished downloads from last time as paused, so that they can continue
+  Future<void> restore() async {
+    final catalog = {for (final entry in await CatalogEntry.load()) entry.version: entry};
+    for (final MapEntry(key: version, value: directory) in _saved.entries) {
+      final entry = catalog[version];
+      if (entry == null || byVersion.containsKey(version) || !Directory(directory).existsSync()) continue;
+      _add(Download(entry, directory)..stage = DownloadStage.paused);
+    }
+    notifyListeners();
+  }
+
+  void start(CatalogEntry entry, String picked) {
+    final download = Download(entry, downloadDirectory(entry.version, picked));
+    _add(download);
     download.run();
   }
+
+  /// Takes it off the list. What was downloaded stays in its folder.
+  void remove(Download download) {
+    if (download.active) download.pause();
+    download.removeListener(_changed);
+    byVersion.remove(download.entry.version);
+    _changed();
+  }
+
+  void _add(Download download) {
+    byVersion[download.entry.version] = download;
+    download.addListener(_changed);
+  }
+
+  void _changed() {
+    final current = {for (final download in unfinished) download.entry.version: download.directory};
+    if (!mapEquals(current, _saved)) Settings.instance.set("downloads", current);
+    notifyListeners();
+  }
+
+  Map<String, String> get _saved => {
+        for (final MapEntry(:key, :value) in Settings.instance.get("downloads", const <String, dynamic>{}).entries)
+          if (value is String) key: value
+      };
 
   void stopAll() {
     for (final download in byVersion.values) {

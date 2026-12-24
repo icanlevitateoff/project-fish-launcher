@@ -59,7 +59,16 @@ class _Row extends StatelessWidget {
           ])),
           const SizedBox(width: 20),
           SizedBox(width: 260, child: Center(child: SizedBox(width: 260, height: 48, child: DownloadControls(download)))),
-          const SizedBox(width: 20),
+          // Keeps its place while the download runs, so that the rows line up
+          SizedBox(
+              width: 56,
+              child: download.active
+                  ? null
+                  : Center(
+                      child: IconButton(
+                          tooltip: "Remove ${download.entry.version} from this list. What was downloaded stays in its folder.",
+                          onPressed: () => Downloads.instance.remove(download),
+                          icon: const Icon(Icons.close)))),
         ]));
   }
 }

@@ -119,6 +119,12 @@ void main() {
     expect(address("https://example.com/abc.manifest"), "https://example.com/abc.manifest");
   });
 
+  test("a version gets its own folder, and picking that folder again continues in it", () {
+    expect(downloadDirectory("27.11", "/games"), "/games/Fortnite 27.11");
+    expect(downloadDirectory("27.11", "/games/Fortnite 27.11"), "/games/Fortnite 27.11");
+    expect(downloadDirectory("7.30", "/games/Fortnite 27.11"), "/games/Fortnite 7.30");
+  });
+
   test("every download has a version and an address", () {
     final entries = jsonDecode(File("assets/versions.json").readAsStringSync()) as List;
     expect(entries.length, greaterThan(150));
