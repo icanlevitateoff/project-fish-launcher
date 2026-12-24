@@ -135,7 +135,12 @@ class DownloadControls extends StatelessWidget {
         Text(
             unpacking ? "Unpacking" : progress == null ? "Starting" : "${(progress * 100).toStringAsFixed(0)}%, ${formatSize(download.speed)}/s",
             style: Theme.of(context).textTheme.bodySmall),
-        LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: context.palette.field)
+        Container(
+            // In high contrast the empty part has the color of the background
+            decoration: context.palette.highContrast
+                ? BoxDecoration(border: Border.all(color: context.palette.line, width: context.palette.stroke))
+                : null,
+            child: LinearProgressIndicator(value: progress, minHeight: 6, backgroundColor: context.palette.field))
       ])),
       IconButton(tooltip: "Pause ${download.entry.version}", onPressed: download.pause, icon: const Icon(Icons.pause))
     ]);

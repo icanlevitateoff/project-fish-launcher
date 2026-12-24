@@ -17,7 +17,7 @@ const List<Credit> kCredits = [
   (name: "GE-Proton", use: "Runs the game on Linux", license: "Several", url: "https://github.com/GloriousEggroll/proton-ge-custom"),
   (name: "Node.js", use: "Runs the backend on Linux", license: "MIT", url: "https://github.com/nodejs/node"),
   (name: "Flutter", use: "The interface", license: "BSD-3-Clause", url: "https://github.com/flutter/flutter"),
-  (name: "Barlow", use: "The typeface", license: "OFL-1.1", url: "https://github.com/jpt/barlow"),
+  (name: "Chakra Petch", use: "The typeface", license: "OFL-1.1", url: "https://github.com/googlefonts/Chakra-Petch"),
   (name: "Noto", use: "The symbols", license: "OFL-1.1", url: "https://github.com/notofonts"),
 ];
 
