@@ -26,6 +26,7 @@ Recommends:     mesa-dri-drivers(x86-32)
 Recommends:     mesa-libGL(x86-32)
 # From RPM Fusion
 Suggests:       unrar
+Suggests:       ffmpeg-free
 
 %description
 Plays and hosts Fortnite private servers, running the game through GE-Proton in the Steam Linux Runtime.

@@ -8,7 +8,7 @@ Priority: optional
 Homepage: https://github.com/icanlevitateoff/project-fish-launcher
 Depends: libc6 (>= 2.34), libstdc++6, libgtk-3-0t64 | libgtk-3-0, libegl1, libgles2, python3 (>= 3.10), 7zip | p7zip-full, xdg-utils, xz-utils
 Recommends: bubblewrap, apparmor-profiles, pkexec | policykit-1, libgl1-mesa-dri:i386, libglx-mesa0:i386
-Suggests: unrar
+Suggests: unrar, ffmpeg
 Description: Project FISH Launcher for Fortnite private servers
  Plays and hosts Fortnite private servers, running the game through GE-Proton
  in the Steam Linux Runtime.

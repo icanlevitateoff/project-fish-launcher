@@ -17,6 +17,12 @@ It then runs in the terminal until you press Ctrl+C. Without a display or a grap
 `-nullrhi`, so it doesn't need DirectX. Add your versions with `fish-launcher --add FOLDER`. The settings are in
 `~/.local/share/project-fish-launcher/settings.json`, the same as in the window.
 
+### Your own car radio
+
+Put songs into folders in the launcher's `radio` folder (Backend, "Open radio folder"). Every folder becomes a station in
+the game's cars. This needs `ffmpeg`. The launcher doesn't come with any music, and the backend only plays yours to the
+computer it's on.
+
 ## Install it
 
 Everything is on the [releases page](https://github.com/icanlevitateoff/project-fish-launcher/releases).

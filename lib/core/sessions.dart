@@ -15,6 +15,7 @@ import 'game_settings.dart';
 import 'linux_os.dart';
 import 'log.dart';
 import 'notifier.dart';
+import 'radio.dart';
 import 'settings.dart';
 
 const String kEmailDomain = "icanlevitate.xyz";
@@ -148,6 +149,8 @@ class Session extends ChangeNotifier {
       _set(SessionState.preparing, "Starting the backend");
       await Backend.instance.start(server: server ?? "127.0.0.1", port: port ?? settings.gamePort);
       if (run != _run) return;
+      // The game asks for its stations a while after it signed in, so this doesn't hold it up
+      if (role == Role.player && !settings.remoteBackend) unawaited(CarRadio.instance.update());
 
       _set(SessionState.preparing,
           Platform.isLinux && !ProtonBroker.instance.running ? "Starting Proton. The first time takes a few minutes" : "Starting the game");
