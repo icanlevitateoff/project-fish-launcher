@@ -5,7 +5,7 @@ OUT ?= ../../build/tools/fish-broker.exe
 
 $(OUT): broker.c
 	@mkdir -p $(dir $(OUT))
-	$(MINGW_CC) -O2 -Wall -Wextra -Wno-cast-function-type -mconsole -static -s -o $@ $< -lws2_32 -lkernel32
+	$(MINGW_CC) -O2 -Wall -Wextra -Wno-cast-function-type -mconsole -static -s -o $@ $< -lws2_32 -lkernel32 -luser32 -ladvapi32
 	@echo "Built $@"
 
 clean:

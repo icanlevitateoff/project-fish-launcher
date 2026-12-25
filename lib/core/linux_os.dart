@@ -16,6 +16,27 @@ Future<String?> findLinuxTool(String name) async {
   return await bundled.exists() ? bundled.path : null;
 }
 
+/// Whether programs can open a window. Always the case on Windows.
+bool get hasDisplay =>
+    !Platform.isLinux || ["DISPLAY", "WAYLAND_DISPLAY"].any((name) => (Platform.environment[name] ?? "").isNotEmpty);
+
+/// Why the game can't draw anything here, or null if it can
+String? whyNoGraphics() => !hasDisplay ? "no display" : Platform.isLinux && !hasGpu(Directory("/dev")) ? "no graphics card" : null;
+
+/// Every driver that can render makes /dev/dri/renderD128 or higher, except NVIDIA's without its display part.
+/// A server's plain screen output or a virtual machine's only make /dev/dri/card0.
+bool hasGpu(Directory dev) {
+  bool any(String folder, RegExp name) {
+    try {
+      return Directory(folder).listSync(followLinks: false).any((entry) => name.hasMatch(path.basename(entry.path)));
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  return any(path.join(dev.path, "dri"), RegExp(r"^renderD\d+$")) || any(dev.path, RegExp(r"^nvidia\d+$"));
+}
+
 final int _selfPid = pid;
 
 /// Kills every process left over in the launcher's Proton prefix

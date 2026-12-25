@@ -58,19 +58,32 @@ class Labeled extends StatelessWidget {
 }
 
 /// A text field that saves to a setting while typing
-class SettingField extends StatefulWidget {
+class SettingField extends StatelessWidget {
   final String label, name, fallback;
   final String? help, hint;
   final Widget? action;
 
   const SettingField(this.name, {super.key, required this.label, this.fallback = "", this.help, this.hint, this.action});
 
+  // The key keeps a field's text from ending up in the one that takes its place
   @override
-  State<SettingField> createState() => _SettingFieldState();
+  Widget build(BuildContext context) => Labeled(
+      label: label,
+      help: help,
+      child: Row(spacing: 10, children: [Expanded(child: _SettingInput(this, key: ValueKey(name))), ?action]));
 }
 
-class _SettingFieldState extends State<SettingField> {
-  late final _text = TextEditingController(text: Settings.instance.get(widget.name, widget.fallback));
+class _SettingInput extends StatefulWidget {
+  final SettingField field;
+
+  const _SettingInput(this.field, {super.key});
+
+  @override
+  State<_SettingInput> createState() => _SettingInputState();
+}
+
+class _SettingInputState extends State<_SettingInput> {
+  late final _text = TextEditingController(text: Settings.instance.get(widget.field.name, widget.field.fallback));
 
   @override
   void initState() {
@@ -79,7 +92,7 @@ class _SettingFieldState extends State<SettingField> {
   }
 
   void _refresh() {
-    final value = Settings.instance.get(widget.name, widget.fallback);
+    final value = Settings.instance.get(widget.field.name, widget.field.fallback);
     if (value != _text.text) _text.text = value;
   }
 
@@ -91,19 +104,12 @@ class _SettingFieldState extends State<SettingField> {
   }
 
   @override
-  Widget build(BuildContext context) => Labeled(
-      label: widget.label,
-      help: widget.help,
-      child: Row(spacing: 10, children: [
-        Expanded(
-            child: Semantics(
-                label: widget.label,
-                child: TextField(
-                    controller: _text,
-                    decoration: InputDecoration(hintText: widget.hint),
-                    onChanged: (value) => Settings.instance.set(widget.name, value)))),
-        ?widget.action
-      ]));
+  Widget build(BuildContext context) => Semantics(
+      label: widget.field.label,
+      child: TextField(
+          controller: _text,
+          decoration: InputDecoration(hintText: widget.field.hint),
+          onChanged: (value) => Settings.instance.set(widget.field.name, value)));
 }
 
 class SettingSwitch extends StatelessWidget {

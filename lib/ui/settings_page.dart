@@ -7,11 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/broker.dart';
 import '../core/files.dart';
 import '../core/settings.dart';
+import '../core/version.dart';
 import 'common.dart';
 import 'credits.dart';
-
-const String kVersion = "1.0.0-a7";
-const String kCommit = String.fromEnvironment("FISH_COMMIT", defaultValue: "local");
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});

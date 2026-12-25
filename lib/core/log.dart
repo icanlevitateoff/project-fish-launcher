@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 
 import 'files.dart';
+import 'notifier.dart';
 
 /// The last lines of the log, for the Logs page
 final ValueNotifier<List<String>> logLines = ValueNotifier(const []);
@@ -20,6 +20,13 @@ void openLog() {
   file.parent.createSync(recursive: true);
   if (file.existsSync()) file.renameSync(dataFile("logs", "launcher.old.log").path);
   _sink = file.openWrite();
+}
+
+/// Writes what is still waiting to the file
+Future<void> closeLog() async {
+  final sink = _sink;
+  _sink = null;
+  await sink?.close();
 }
 
 void log(String message) {

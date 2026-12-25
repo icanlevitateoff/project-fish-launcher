@@ -45,6 +45,11 @@ esac
 echo "==> Launcher"
 XDG_DATA_HOME="$(mktemp -d)" timeout 60 xvfb-run -a "$launcher" --list | tee /dev/stderr | grep "No versions added yet" >/dev/null
 
+# There is no version to host, but only the launcher without a window gets as far as saying that
+echo "==> Launcher without a display"
+(env -u DISPLAY -u WAYLAND_DISPLAY XDG_DATA_HOME="$(mktemp -d)" "$launcher" --host 0.0 2>&1 || true) |
+  tee /dev/stderr | grep "There is no version" >/dev/null
+
 echo "==> umu-run"
 "$bundle/tools/umu-run" --help | sed -n 1p
 

@@ -291,6 +291,7 @@ class ProtonBroker {
       if (umuRun != null) broker.path,
       "-p", server.port.toString(),
       "-t", token,
+      if (!hasDisplay) "-n",
       if (developer) "-v"
     ];
     log("[PROTON] Starting broker: $command ${args.join(" ")}");

@@ -30,6 +30,7 @@
  *   quit                                          (kills every child, then exits)
  * Asynchronous events:
  *   hello TOKEN VERSION (first line), out ID LINE, err ID LINE, exit ID CODE
+ * With -n there is no display, and the programs get a desktop that needs none.
  * With -v the broker traces what it does on stderr.
  *
  * FLAGS is a string of characters: 's' = keep the process suspended.
@@ -86,6 +87,7 @@ static Child g_children[MAX_CHILDREN];
 static HANDLE g_job;
 static SOCKET g_socket = INVALID_SOCKET;
 static int g_verbose;
+static wchar_t *g_desktop;
 static NtProcessFn g_nt_suspend;
 static NtProcessFn g_nt_resume;
 static NtQueryFn g_nt_query;
@@ -445,6 +447,7 @@ static void command_launch(char **f, int n) {
     STARTUPINFOW si;
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
+    si.lpDesktop = g_desktop;
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdInput = nul;
     si.hStdOutput = out_write;
@@ -615,16 +618,39 @@ static BOOL WINAPI console_handler(DWORD type) {
     return FALSE;
 }
 
+/*
+ * Without a display Wine refuses to make windows, and the game makes one even
+ * with -nullrhi. Wine's "null" driver makes them without showing them. Wine
+ * reads which driver to use when a desktop starts, and the prefix's own one can
+ * be running already, so this starts another. The setting is taken back
+ * afterwards, since the prefix may be used with a display next time.
+ */
+static DWORD WINAPI hidden_desktop_thread(LPVOID unused) {
+    (void) unused;
+    const wchar_t *key = L"Software\\Wine\\Drivers";
+    RegSetKeyValueW(HKEY_CURRENT_USER, key, L"Graphics", REG_SZ, L"null", sizeof(L"null"));
+    HDESK desktop = CreateDesktopW(L"fish", NULL, NULL, 0, GENERIC_ALL, NULL);
+    if (desktop && SetThreadDesktop(desktop)) {
+        GetDesktopWindow(); /* Starts it. Its handle stays open, which keeps it. */
+        g_desktop = L"winsta0\\fish";
+    }
+    vlog("hidden desktop: %s (error %lu)", g_desktop ? "yes" : "no", (unsigned long) GetLastError());
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, key, L"Graphics");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *port = NULL;
     const char *token = "";
+    int no_display = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-v") == 0) g_verbose = 1;
+        else if (strcmp(argv[i], "-n") == 0) no_display = 1;
         else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) port = argv[++i];
         else if (strcmp(argv[i], "-t") == 0 && i + 1 < argc) token = argv[++i];
     }
     if (!port) {
-        fprintf(stderr, "usage: fish-broker.exe -p PORT -t TOKEN [-v]\n");
+        fprintf(stderr, "usage: fish-broker.exe -p PORT -t TOKEN [-n] [-v]\n");
         return 2;
     }
     InitializeCriticalSection(&g_out_lock);
@@ -659,6 +685,12 @@ int main(int argc, char **argv) {
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
     SetConsoleCtrlHandler(console_handler, TRUE);
+
+    if (no_display) {
+        HANDLE thread = CreateThread(NULL, 0, hidden_desktop_thread, NULL, 0, NULL);
+        WaitForSingleObject(thread, 60000);
+        CloseHandle(thread);
+    }
 
     emit3("hello", token, BROKER_VERSION);
     vlog("connected to the launcher on port %s", port);
