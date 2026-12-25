@@ -97,4 +97,22 @@ void main() {
     expect(find.text("All seasons"), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets("the launch options keep their own text when the server address comes and goes", (tester) async {
+    Library.instance.builds = [const Build(directory: "/games/26.30", version: "26.30")];
+    addTearDown(() => Library.instance.builds = []);
+    await open(tester, PlayPage(onBrowse: () {}));
+    List<String> texts() => [for (final field in tester.widgetList<TextField>(find.byType(TextField))) field.controller!.text];
+    expect(texts(), ["ProjectFISH", ""]);
+
+    await tester.tap(find.text("Join a server"));
+    await tester.pumpAndSettle();
+    expect(texts(), ["", "ProjectFISH", ""]);
+
+    await tester.enterText(find.byType(TextField).first, "203.0.113.7");
+    await tester.tap(find.text("This computer"));
+    await tester.pumpAndSettle();
+    expect(texts(), ["ProjectFISH", ""]);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }
