@@ -189,5 +189,21 @@ class StatusLine extends StatelessWidget {
   }
 }
 
+class ProgressBar extends StatelessWidget {
+  /// From 0 to 1, or null if it isn't known
+  final double? value;
+
+  const ProgressBar(this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+        // In high contrast the empty part has the color of the background
+        decoration: p.highContrast ? BoxDecoration(border: Border.all(color: p.line, width: p.stroke)) : null,
+        child: LinearProgressIndicator(value: value, minHeight: 6, backgroundColor: p.field));
+  }
+}
+
 void showNotice(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, width: 480));
