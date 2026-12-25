@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 
 import 'broker.dart';
 import 'files.dart';
 import 'log.dart';
+import 'notifier.dart';
 
 /// In the game, for players who didn't choose a name
 const String kDefaultPlayerName = "ProjectFISH";

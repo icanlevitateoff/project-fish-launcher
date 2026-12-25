@@ -10,6 +10,13 @@ Runtime.
 
 `fish-launcher --help` lists the command line options.
 
+### Hosting without a screen
+
+On Linux, `fish-launcher --host VERSION` also works on a machine without a display, such as a server you reach over SSH.
+It then runs in the terminal until you press Ctrl+C. Without a display or a graphics card the game always gets
+`-nullrhi`, so it doesn't need DirectX. Add your versions with `fish-launcher --add FOLDER`. The settings are in
+`~/.local/share/project-fish-launcher/settings.json`, the same as in the window.
+
 ## Install it
 
 Everything is on the [releases page](https://github.com/icanlevitateoff/project-fish-launcher/releases).
@@ -31,6 +38,7 @@ While working on the interface, run `packaging/tools.sh` once and then
 ## Where things are
 
 - `lib/core`: finding, launching and downloading games, the backend and the settings. `lib/ui`: the interface.
+- `bin/terminal.dart`: the launcher without its window or Flutter, which `fish-launcher` turns into when there is no display.
 - `native/broker`: the small Windows program that starts games, relays their output and loads DLLs, on both systems.
 - `native/auth`: the DLL that signs the game in to the backend (a fork of Sinum).
 - `tools/downloader`: downloads from Epic's servers, using Legendary.

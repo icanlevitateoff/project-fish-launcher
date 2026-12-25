@@ -1,10 +1,11 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
 import 'log.dart';
+import 'notifier.dart';
 import 'settings.dart';
 
 const String kGameExecutable = "FortniteClient-Win64-Shipping.exe";

@@ -11,11 +11,15 @@ packaging/tools.sh
 commit="${FISH_COMMIT:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo local)}"
 flutter build linux --release --dart-define=FISH_COMMIT="$commit"
 
+# Runs instead when there is no window to open
+dart compile exe -DFISH_COMMIT="$commit" -o build/fish-launcher-terminal bin/terminal.dart
+
 stage="$root/dist/fish-launcher"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp -r build/linux/x64/release/bundle/. "$stage/"
 cp -r build/tools "$stage/tools"
+cp build/fish-launcher-terminal "$stage/"
 cp packaging/fish-launcher.desktop packaging/fish-launcher.png LICENSE "$stage/"
 tar -C dist -czf dist/fish-launcher-linux-x64.tar.gz fish-launcher
 echo "Built dist/fish-launcher-linux-x64.tar.gz ($commit)"

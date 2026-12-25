@@ -5,6 +5,7 @@ import 'package:fish_launcher/core/backend.dart';
 import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
+import 'package:fish_launcher/core/linux_os.dart';
 import 'package:fish_launcher/core/seasons.dart';
 import 'package:fish_launcher/core/game_data.dart';
 import 'package:fish_launcher/core/game_settings.dart';
@@ -229,5 +230,19 @@ void main() {
     for (final entry in entries) {
       expect(Uri.parse(entry["archive"]).scheme, "https");
     }
+  });
+
+  test("a graphics card is one that can render", () {
+    final dev = Directory.systemTemp.createTempSync("fish-dev");
+    addTearDown(() => dev.deleteSync(recursive: true));
+    expect(hasGpu(dev), isFalse);
+    File("${dev.path}/dri/card0").createSync(recursive: true);
+    File("${dev.path}/nvidiactl").createSync();
+    expect(hasGpu(dev), isFalse);
+    final nvidia = File("${dev.path}/nvidia0")..createSync();
+    expect(hasGpu(dev), isTrue);
+    nvidia.deleteSync();
+    File("${dev.path}/dri/renderD128").createSync();
+    expect(hasGpu(dev), isTrue);
   });
 }

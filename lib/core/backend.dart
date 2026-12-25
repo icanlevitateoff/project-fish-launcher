@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
 import 'backend_ports.dart';
 import 'files.dart';
 import 'log.dart';
+import 'notifier.dart';
 import 'settings.dart';
 
 const int kBackendPort = 3551;

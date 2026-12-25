@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
 import 'backend.dart';
@@ -13,7 +12,9 @@ import 'files.dart';
 import 'game_data.dart';
 import 'game_server_dll.dart';
 import 'game_settings.dart';
+import 'linux_os.dart';
 import 'log.dart';
+import 'notifier.dart';
 import 'settings.dart';
 
 const String kEmailDomain = "icanlevitate.xyz";
@@ -100,6 +101,9 @@ class Session extends ChangeNotifier {
 
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
+
+  /// Whether it starts again by itself after it stops
+  bool restarting = false;
 
   /// The season's folder that the game saves into, while it is starting or running
   String? _savedFolder;
@@ -201,11 +205,13 @@ class Session extends ChangeNotifier {
       _installing = Completer();
 
       final hosting = role == Role.server;
+      final noGraphics = hosting ? whyNoGraphics() : null;
+      if (noGraphics != null) log("[SERVER] This computer has $noGraphics, so the server runs without graphics");
       final arguments = gameArguments(
           role: role,
           name: hosting ? "Server" : _accountName(settings.playerName),
           custom: hosting ? settings.hostArguments : settings.playArguments,
-          headless: settings.hostHeadless,
+          headless: settings.hostHeadless || noGraphics != null,
           verbose: settings.developerMode);
       final game = await _launch(
           executable,
@@ -294,7 +300,9 @@ class Session extends ChangeNotifier {
     await Future.delayed(const Duration(seconds: 15));
     if (run != _run) return;
     final again = build!;
+    restarting = true;
     await stop(reason: "");
+    restarting = false;
     await start(again);
   }
 
@@ -315,6 +323,14 @@ class Session extends ChangeNotifier {
     // Not earlier, because the game saves into it until it is gone
     if (_run == stopped) _savedFolder = null;
   }
+}
+
+/// Stops the games, the backend and Proton
+Future<void> stopEverything() async {
+  await Future.wait([Session.player.stop(), Session.server.stop()]);
+  await Future.wait([Backend.instance.stop(), ProtonBroker.instance.shutdown()])
+      .timeout(const Duration(seconds: 8), onTimeout: () => const []);
+  Settings.instance.flush();
 }
 
 /// The part before the @ is the player's name in the game
