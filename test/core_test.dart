@@ -6,6 +6,7 @@ import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
 import 'package:fish_launcher/core/linux_os.dart';
+import 'package:fish_launcher/core/radio.dart';
 import 'package:fish_launcher/core/seasons.dart';
 import 'package:fish_launcher/core/game_data.dart';
 import 'package:fish_launcher/core/game_settings.dart';
@@ -244,5 +245,27 @@ void main() {
     nvidia.deleteSync();
     File("${dev.path}/dri/renderD128").createSync();
     expect(hasGpu(dev), isTrue);
+  });
+
+  test("folders with songs are radio stations", () async {
+    for (final file in ["b.mp3", "A.ogg", "cover.jpg", "Synths/one.flac", "Empty/notes.txt"]) {
+      File("${temporary.path}/$file").createSync(recursive: true);
+    }
+    final stations = await findStations(temporary);
+    expect([for (final station in stations) station.title], ["My radio", "Synths"]);
+    expect([for (final song in stations.first.songs) path.basename(song.path)], ["A.ogg", "b.mp3"]);
+    expect(stations.first.id, matches(RegExp(r"^[A-Za-z]{18}$")));
+    expect(stations.first.id, isNot(stations.last.id));
+    expect(await findStations(Directory("${temporary.path}/none")), isEmpty);
+  });
+
+  test("the game gets a stream's manifest inside a compressed file", () {
+    final file = streamInfo("Station", streamManifest(12.5), 12.5);
+    expect(ascii.decode(file.sublist(0, 4)), "blul");
+    final text = zlib.decode(file.sublist(8));
+    expect(ByteData.sublistView(file, 4, 8).getUint32(0), text.length);
+    final playlist = (jsonDecode(utf8.decode(text))["playlists"] as List).first;
+    expect(playlist["url"], "http://127.0.0.1:3551/Station/main.mpd");
+    expect(playlist["data"], contains('mediaPresentationDuration="PT12.500S"'));
   });
 }

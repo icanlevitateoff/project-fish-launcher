@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/backend.dart';
 import '../core/backend_ports.dart';
+import '../core/radio.dart';
 import '../core/settings.dart';
 import 'common.dart';
 
@@ -14,7 +16,7 @@ class BackendPage extends StatelessWidget {
   Widget build(BuildContext context) => PageFrame(
       title: "Backend",
       child: ListenableBuilder(
-          listenable: Listenable.merge([Backend.instance, Settings.instance]),
+          listenable: Listenable.merge([Backend.instance, Settings.instance, CarRadio.instance]),
           builder: (context, _) {
             final backend = Backend.instance, settings = Settings.instance;
             final stopped = backend.state == BackendState.stopped;
@@ -58,10 +60,39 @@ class BackendPage extends StatelessWidget {
                                 help: "If the system doesn't allow this port, $kFallbackXmppPort is used instead."),
                             if (Platform.isLinux) const _AllowPort()
                           ]
-                        ])
+                        ]),
+                        if (!settings.remoteBackend) const _CarRadio()
                       ])))
             ]);
           }));
+}
+
+class _CarRadio extends StatelessWidget {
+  const _CarRadio();
+
+  @override
+  Widget build(BuildContext context) {
+    final radio = CarRadio.instance;
+    return Section(title: "Car radio", children: [
+      const Text("Cars play your own music. Every folder with songs in the radio folder is a station. "
+          "Only your own game hears it, and it needs ffmpeg."),
+      if (radio.message.isNotEmpty)
+        StatusLine(radio.message, good: radio.failed ? false : null)
+      else if (radio.ready.isNotEmpty)
+        StatusLine("Ready: ${radio.ready.join(", ")}", good: true),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        OutlinedButton(
+            onPressed: () async {
+              await radio.folder.create(recursive: true);
+              await launchUrl(Uri.directory(radio.folder.path));
+            },
+            child: const Text("Open radio folder")),
+        OutlinedButton(onPressed: radio.working ? null : radio.update, child: const Text("Update stations"))
+      ]),
+      Text("This also happens when you launch a game. A game that is open already gets new stations after you restart it.",
+          style: Theme.of(context).textTheme.bodySmall)
+    ]);
+  }
 }
 
 /// Linux keeps ports under 1024 for root. This offers to change that.

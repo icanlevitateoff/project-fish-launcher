@@ -24,6 +24,7 @@ depends=(
   'xz'
 )
 optdepends=(
+  'ffmpeg: your own music on the car radio'
   'polkit: creating the sysctl service that lets the backend use port 80'
 )
 options=('!strip' '!debug')
