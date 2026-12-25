@@ -16,7 +16,7 @@ class BackendPage extends StatelessWidget {
   Widget build(BuildContext context) => PageFrame(
       title: "Backend",
       child: ListenableBuilder(
-          listenable: Listenable.merge([Backend.instance, Settings.instance, CarRadio.instance]),
+          listenable: Listenable.merge([Backend.instance, Settings.instance]),
           builder: (context, _) {
             final backend = Backend.instance, settings = Settings.instance;
             final stopped = backend.state == BackendState.stopped;
@@ -70,13 +70,21 @@ class BackendPage extends StatelessWidget {
 class _CarRadio extends StatelessWidget {
   const _CarRadio();
 
+  // It listens by itself: a const widget isn't built again together with the page
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: CarRadio.instance, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final radio = CarRadio.instance;
+    final progress = radio.progress;
     return Section(title: "Car radio", children: [
       const Text("Cars play your own music. Every folder with songs in the radio folder is a station. "
           "Only your own game hears it, and it needs ffmpeg."),
-      if (radio.message.isNotEmpty)
+      if (progress != null) ...[
+        StatusLine("Making ${progress.station}: ${progress.percent}%, song ${progress.number} of ${progress.songs}"),
+        ProgressBar(progress.fraction),
+        Text(progress.song, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)
+      ] else if (radio.message.isNotEmpty)
         StatusLine(radio.message, good: radio.failed ? false : null)
       else if (radio.ready.isNotEmpty)
         StatusLine("Ready: ${radio.ready.join(", ")}", good: true),

@@ -32,6 +32,30 @@ class Station {
       String.fromCharCodes(sha256.convert(utf8.encode(title)).bytes.take(18).map((byte) => (byte >= 128 ? 0x61 : 0x41) + byte % 26));
 }
 
+/// How far the launcher is with turning songs into stations
+class RadioProgress {
+  final String station;
+  final String song;
+
+  /// Which song of the station this is, starting at 1
+  final int number;
+  final int songs;
+
+  /// From 0 to 1, over every station that is being made
+  final double fraction;
+
+  const RadioProgress(this.station, this.song, this.number, this.songs, this.fraction);
+
+  /// Rounded down, so that it only says 100 when everything is done
+  int get percent => (fraction * 100).floor();
+}
+
+/// How long a song is, from what ffmpeg says about it. Null for lines about something else.
+double? songLength(String line) {
+  final time = RegExp(r"^\[info\]\s+Duration: (\d+):(\d+):([\d.]+)").firstMatch(line);
+  return time == null ? null : int.parse(time[1]!) * 3600 + int.parse(time[2]!) * 60 + double.parse(time[3]!);
+}
+
 /// Every folder with songs in [folder] is a station, and songs right in it are one too
 Future<List<Station>> findStations(Directory folder) async {
   if (!await folder.exists()) return const [];
@@ -65,6 +89,9 @@ class CarRadio extends ChangeNotifier {
   bool failed = false;
   bool working = false;
 
+  /// Null while no songs are being turned into a station
+  RadioProgress? progress;
+
   void _set(String text, {bool failure = false}) {
     message = text;
     failed = failure;
@@ -83,6 +110,7 @@ class CarRadio extends ChangeNotifier {
       _set("$error", failure: true);
     } finally {
       working = false;
+      progress = null;
       notifyListeners();
     }
   }
@@ -104,19 +132,36 @@ class CarRadio extends ChangeNotifier {
       }
     }
 
-    for (final (index, station) in stations.indexed) {
-      if (done.contains(station)) continue;
+    final changed = [for (final station in stations) if (!done.contains(station)) station];
+    // Bigger songs take longer, so they count for more in the progress
+    final sizes = {
+      for (final station in changed)
+        for (final song in station.songs) song: await song.length() + 1
+    };
+    final total = sizes.values.fold(0, (sum, size) => sum + size);
+    var before = 0; // The songs that were already handled
+    for (final (index, station) in changed.indexed) {
       final ffmpeg = await _findFfmpeg();
       if (ffmpeg == null) throw "Install ffmpeg to use your own songs. The launcher needs it to turn them into a station.";
-      _set("Making ${station.title} (${index + 1} of ${stations.length})");
+      _set("Making ${station.title} (${index + 1} of ${changed.length})");
       try {
-        await _make(station, ffmpeg);
+        await _make(station, ffmpeg, (index, part) {
+          final song = station.songs[index];
+          final done = before + station.songs.take(index).fold(0, (sum, song) => sum + sizes[song]!) + sizes[song]! * part;
+          final now = RadioProgress(station.title, path.basename(song.path), index + 1, station.songs.length, done / total);
+          final last = progress;
+          if (last?.station == now.station && last?.number == now.number && last?.percent == now.percent) return;
+          progress = now;
+          notifyListeners();
+        });
+        log("[RADIO] ${station.title} is ready");
         done.add(station);
         await _publish([for (final station in stations) if (done.contains(station)) station]);
       } catch (error) {
         log("[RADIO] ${station.title}: $error");
         problems.add(station.title);
       }
+      before += station.songs.fold(0, (sum, song) => sum + sizes[song]!);
     }
     _set(problems.isEmpty ? "" : "None of the songs in ${problems.join(", ")} could be read. The logs say more.",
         failure: problems.isNotEmpty);
@@ -140,7 +185,8 @@ class CarRadio extends ChangeNotifier {
     return await stamp.exists() && await stamp.readAsString() == await _stamp(station);
   }
 
-  Future<void> _make(Station station, String ffmpeg) async {
+  /// Calls [onProgress] with the song it's at, starting at 0, and how much of that song is done, from 0 to 1
+  Future<void> _make(Station station, String ffmpeg, void Function(int song, double part) onProgress) async {
     final stamp = await _stamp(station);
     final target = Directory(path.join(_served.path, station.id));
     final temporary = Directory("${target.path}.new");
@@ -155,16 +201,24 @@ class CarRadio extends ChangeNotifier {
       "ffmpeg.mpd"
     ], workingDirectory: temporary.path);
     unawaited(encoder.stdout.drain<void>());
-    _logErrors(encoder);
+    _lines(encoder).listen((line) => log("[RADIO] ffmpeg: $line"));
     // Without this, an encoder that stops early would be an unhandled error
     unawaited(encoder.stdin.done.catchError((_) {}));
     var bytes = 0;
-    for (final song in station.songs) {
+    for (final (index, song) in station.songs.indexed) {
+      onProgress(index, 0);
+      double? length;
+      var songBytes = 0;
       final decoder = await Process.start(
-          ffmpeg, ["-nostdin", "-v", "error", "-i", song.path, "-vn", "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"]);
-      _logErrors(decoder, path.basename(song.path));
+          ffmpeg, ["-nostdin", "-nostats", "-v", "level+info", "-i", song.path, "-vn", "-f", "s16le", "-ar", "48000", "-ac", "2", "pipe:1"]);
+      _lines(decoder).listen((line) {
+        length ??= songLength(line);
+        if (_isError.hasMatch(line)) log("[RADIO] ${path.basename(song.path)}: $line");
+      });
       await encoder.stdin.addStream(decoder.stdout.map((chunk) {
         bytes += chunk.length;
+        songBytes += chunk.length;
+        if ((length ?? 0) > 0) onProgress(index, (songBytes / _bytesPerSecond / length!).clamp(0, 1));
         return chunk;
       }));
     }
@@ -184,10 +238,11 @@ class CarRadio extends ChangeNotifier {
     await temporary.rename(target.path);
   }
 
-  void _logErrors(Process process, [String about = "ffmpeg"]) => process.stderr
-      .transform(const Utf8Decoder(allowMalformed: true))
-      .transform(const LineSplitter())
-      .listen((line) => log("[RADIO] $about: $line"));
+  /// With "level+info", a line starts with where it's from, if ffmpeg says so, and then its level
+  static final RegExp _isError = RegExp(r"^(\[[^\]]+ @ [^\]]+\] )*\[(error|fatal|panic)\]");
+
+  Stream<String> _lines(Process process) =>
+      process.stderr.transform(const Utf8Decoder(allowMalformed: true)).transform(const LineSplitter());
 
   Future<String?> _findFfmpeg() async {
     if (!Platform.isWindows) return findLinuxTool("ffmpeg");

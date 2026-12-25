@@ -259,6 +259,12 @@ void main() {
     expect(await findStations(Directory("${temporary.path}/none")), isEmpty);
   });
 
+  test("a song's length comes from what ffmpeg says, not from the song's own text", () {
+    expect(songLength("[info]   Duration: 01:02:03.50, start: 0.025057, bitrate: 64 kb/s"), 3723.5);
+    expect(songLength("[info]     comment         : Duration: 01:00:00"), isNull);
+    expect(songLength("[info]   Duration: N/A, bitrate: N/A"), isNull);
+  });
+
   test("the game gets a stream's manifest inside a compressed file", () {
     final file = streamInfo("Station", streamManifest(12.5), 12.5);
     expect(ascii.decode(file.sublist(0, 4)), "blul");
