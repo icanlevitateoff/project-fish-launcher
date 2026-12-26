@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/log.dart';
+import 'package:fish_launcher/core/port_opener.dart';
 import 'package:fish_launcher/core/sessions.dart';
 import 'package:fish_launcher/core/settings.dart';
 import 'package:fish_launcher/core/terminal.dart';
@@ -32,6 +33,10 @@ Future<void> main(List<String> arguments) async {
     if (server.message.isNotEmpty && server.message != shown) stdout.writeln(server.message);
     shown = server.message;
     if (!server.active && !server.restarting) finish(server.failed ? 1 : 0);
+  });
+  PortOpener.instance.addListener(() {
+    final message = PortOpener.instance.message;
+    if (message.isNotEmpty) stdout.writeln(message);
   });
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm]) {
     signal.watch().listen((_) {

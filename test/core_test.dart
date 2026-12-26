@@ -6,6 +6,7 @@ import 'package:fish_launcher/core/backend_ports.dart';
 import 'package:fish_launcher/core/builds.dart';
 import 'package:fish_launcher/core/downloads.dart';
 import 'package:fish_launcher/core/linux_os.dart';
+import 'package:fish_launcher/core/port_opener.dart';
 import 'package:fish_launcher/core/radio.dart';
 import 'package:fish_launcher/core/seasons.dart';
 import 'package:fish_launcher/core/game_data.dart';
@@ -58,6 +59,9 @@ void main() {
     expect(readSignal("LogOnlineAccount: [UOnlineAccountCommon::ContinueLoggingIn] Login: Signing in to Epic services... (LoggingIn)"), Signal.signingIn);
     expect(readSignal("TeamsLeft: 1"), Signal.matchOver);
     expect(readSignal("TeamsLeft: 12"), isNull);
+    expect(waitsAfterMatch("4.5"), isTrue);
+    expect(waitsAfterMatch("25.30"), isTrue);
+    expect(waitsAfterMatch("26.30"), isFalse);
     expect(readSignal("LogInit: hello"), isNull);
   });
 
@@ -257,6 +261,43 @@ void main() {
     expect(stations.first.id, matches(RegExp(r"^[A-Za-z]{18}$")));
     expect(stations.first.id, isNot(stations.last.id));
     expect(await findStations(Directory("${temporary.path}/none")), isEmpty);
+  });
+
+  test("the router is the one with the lowest metric", () {
+    const linux = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
+        "tun0\t00000000\t00000000\t0001\t0\t0\t50\t00000000\t0\t0\t0\n"
+        "wlan0\t00000000\t0100A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
+        "eth0\t00000000\tFE01A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+        "eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n";
+    final route = parseLinuxRoute(linux)!;
+    expect((route.interface, route.router.address), ("eth0", "192.168.1.254"));
+    expect(parseLinuxRoute("Iface\tDestination\n"), isNull);
+
+    const windows = "Aktive Routen:\r\n     Netzwerkziel    Netzwerkmaske          Gateway    Schnittstelle Metrik\r\n"
+        "          0.0.0.0          0.0.0.0      192.168.1.1     192.168.1.20     35\r\n"
+        "          0.0.0.0          0.0.0.0      192.168.1.1     192.168.1.30     25\r\n";
+    expect(parseWindowsRoute(windows)!.self.address, "192.168.1.30");
+  });
+
+  test("addresses that players can't reach", () {
+    for (final address in ["10.0.0.1", "192.168.0.1", "172.20.1.1", "100.64.0.1", "0.0.0.0"]) {
+      expect(isPublic(InternetAddress(address)), isFalse, reason: address);
+    }
+    for (final address in ["8.8.8.8", "172.32.0.1", "100.128.0.1"]) {
+      expect(isPublic(InternetAddress(address)), isTrue, reason: address);
+    }
+  });
+
+  test("only the router itself can be told to open a port", () {
+    String description(String control) => """
+<root><URLBase>http://192.168.1.1:5000/</URLBase><service><serviceType>urn:schemas-upnp-org:service:Layer3Forwarding:1</serviceType>
+<controlURL>/other</controlURL></service><service>
+<serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>$control</controlURL></service></root>""";
+    final location = Uri.parse("http://192.168.1.1:5000/rootDesc.xml");
+    final service = findUpnpService(description("/ctl/IPConn"), location)!;
+    expect(service.type, "urn:schemas-upnp-org:service:WANIPConnection:1");
+    expect("${service.control}", "http://192.168.1.1:5000/ctl/IPConn");
+    expect(findUpnpService(description("http://192.168.1.9/ctl"), location), isNull);
   });
 
   test("a song's length comes from what ffmpeg says, not from the song's own text", () {

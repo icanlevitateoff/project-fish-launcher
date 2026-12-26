@@ -90,7 +90,9 @@ class Backend extends ChangeNotifier {
     final pid = int.tryParse(await _pidFile.readAsString());
     await _pidFile.delete();
     final program = Link("/proc/$pid/exe");
-    if (pid != null && await program.exists() && await program.target() == path.join(toolsDirectory.path, "node")) {
+    // It can end at any moment, and other people's processes don't tell
+    final running = await program.target().then<String?>((target) => target, onError: (_) => null);
+    if (pid != null && running == path.join(toolsDirectory.path, "node")) {
       log("[BACKEND] Stopping the one an earlier launcher left behind");
       Process.killPid(pid, ProcessSignal.sigkill);
       await Future.delayed(const Duration(milliseconds: 300));
@@ -121,7 +123,12 @@ class Backend extends ChangeNotifier {
 
     final process = Platform.isWindows
         ? await Process.start(path.join(to, "lawinserver.exe"), const [], workingDirectory: to)
-        : await Process.start(path.join(toolsDirectory.path, "node"), const ["index.js"], workingDirectory: to);
+        : await Process.start(path.join(toolsDirectory.path, "node"), const ["index.js"],
+            workingDirectory: to,
+            // The AppImage brings a library that Node.js needs
+            environment: await File(path.join(toolsDirectory.path, "libatomic.so.1")).exists()
+                ? {"LD_LIBRARY_PATH": toolsDirectory.path}
+                : null);
     _process = process;
     if (Platform.isLinux) await _pidFile.writeAsString("${process.pid}");
     for (final stream in [process.stdout, process.stderr]) {

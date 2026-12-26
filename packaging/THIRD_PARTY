@@ -13,3 +13,4 @@ Only in the AppImage, from Ubuntu's packages (see the .copyright files; sources 
 
 7z, 7z.so      7-Zip, LGPL-2.1-or-later
 unrar          UnRAR, freeware
+libatomic.so.1 GCC's libatomic, GPL-3.0-or-later with the GCC Runtime Library Exception

@@ -13,6 +13,7 @@ AutoReqProv:    no
 
 Requires:       glibc >= 2.34
 Requires:       libstdc++
+Requires:       libatomic
 Requires:       gtk3
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles

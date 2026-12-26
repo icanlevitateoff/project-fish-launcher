@@ -17,6 +17,13 @@ It then runs in the terminal until you press Ctrl+C. Without a display or a grap
 `-nullrhi`, so it doesn't need DirectX. Add your versions with `fish-launcher --add FOLDER`. The settings are in
 `~/.local/share/project-fish-launcher/settings.json`, the same as in the window.
 
+### Letting friends join
+
+Players from outside your home need the server's port, UDP 7777. Turn on "Open the port automatically" on the Host page,
+and the launcher asks your router to open it while the server runs, with UPnP, NAT-PMP or PCP. In a terminal, set
+`"open_port": true` in `settings.json`. If your router knows none of the three, forward the port yourself. Your computer's
+own firewall also has to allow it, for example with `sudo ufw allow 7777/udp`.
+
 ### Your own car radio
 
 Put songs into folders in the launcher's `radio` folder (Backend, "Open radio folder"). Every folder becomes a station in

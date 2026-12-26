@@ -8,7 +8,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tools="$root/build/tools"
-node_version=22.22.2
+node_version=26.15.1
 mkdir -p "$tools"
 
 if command -v x86_64-w64-mingw32-gcc >/dev/null; then
