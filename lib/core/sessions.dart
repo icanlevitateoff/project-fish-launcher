@@ -34,7 +34,8 @@ List<String> splitArguments(String text) =>
     RegExp(r'(?:[^\s"]|"[^"]*")+').allMatches(text).map((match) => match[0]!).toList();
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
-List<String> gameArguments({required Role role, required String name, required String custom, bool headless = false, bool verbose = false}) {
+List<String> gameArguments(
+    {required Role role, required String name, required String custom, bool headless = false, bool verbose = false, String address = "", int? port}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -54,7 +55,7 @@ List<String> gameArguments({required Role role, required String name, required S
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
-      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi"],
+      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"],
       if (verbose) "-log",
     ])
       if (!replaced.contains(key(argument))) argument,
@@ -62,9 +63,11 @@ List<String> gameArguments({required Role role, required String name, required S
   ];
 }
 
-/// The arguments for running without a window that the game would ignore otherwise
-List<String> argumentsToAllow(List<String> arguments) =>
-    arguments.where((argument) => const {"-nullrhi", "-nosound", "-nosplash", "-log"}.contains(argument.toLowerCase())).toList();
+/// The arguments for a server that the game would ignore otherwise. Only their names matter to it.
+List<String> argumentsToAllow(List<String> arguments) => arguments
+    .map((argument) => argument.split("=").first)
+    .where((name) => const {"-nullrhi", "-nosound", "-nosplash", "-log", "-multihome"}.contains(name.toLowerCase()))
+    .toList();
 
 /// What a line of the game's output means for us
 enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
@@ -139,13 +142,14 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The port the server started with. Changing the setting only counts for the next start.
+  /// The port and address the server started with. Changing the settings only counts for the next start.
   int? _port;
+  String _address = "";
 
   /// The router's port is open while the server runs, and also while it restarts
   void _updatePort() {
     final wanted = (active || restarting) && Settings.instance.openPort;
-    unawaited(PortOpener.instance.want(wanted ? _port : null));
+    unawaited(PortOpener.instance.want(wanted ? _port : null, _address));
   }
 
   Future<void> start(Build target, {String? server, int? port}) async {
@@ -153,11 +157,26 @@ class Session extends ChangeNotifier {
     final run = ++_run;
     build = target;
     final settings = Settings.instance;
-    if (role == Role.server) _port = settings.gamePort;
+    if (role == Role.server) {
+      _port = settings.gamePort;
+      _address = settings.hostAddress;
+    }
+    // The server on this computer, if there's no other one to join
+    final own = Session.server.active ? Session.server._address : settings.hostAddress;
+    server ??= own.isEmpty ? "127.0.0.1" : own;
+    port ??= Session.server.active ? Session.server._port : settings.gamePort;
     try {
       final executable = target.executable(kGameExecutable);
       if (!await executable.exists()) {
         throw "${target.version} is not at ${target.directory} any more. Add its folder again.";
+      }
+
+      if (role == Role.server && _address.isNotEmpty) {
+        final addresses = await ownAddresses();
+        if (run != _run) return;
+        if (!addresses.containsKey(_address)) {
+          throw "This computer doesn't have the address $_address. Choose another one on the Host page.";
+        }
       }
 
       _set(SessionState.preparing, "Getting the game server ready");
@@ -165,7 +184,7 @@ class Session extends ChangeNotifier {
       if (run != _run) return;
 
       _set(SessionState.preparing, "Starting the backend");
-      await Backend.instance.start(server: server ?? "127.0.0.1", port: port ?? settings.gamePort);
+      await Backend.instance.start(server: server, port: port!);
       if (run != _run) return;
       // The game asks for its stations a while after it signed in, so this doesn't hold it up
       if (role == Role.player && !settings.remoteBackend) unawaited(CarRadio.instance.update());
@@ -174,8 +193,8 @@ class Session extends ChangeNotifier {
           Platform.isLinux && !ProtonBroker.instance.running ? "Starting Proton. The first time takes a few minutes" : "Starting the game");
       await ProtonBroker.instance.ensureStarted(mounts: [target.directory, dll.parent.path, toolsDirectory.path]);
       if (run != _run) return;
-      if (role == Role.server && await serverListening(settings.gamePort)) {
-        throw "Another program is using port ${settings.gamePort}. Close it, or change the port on the Host page.";
+      if (role == Role.server && await serverListening(_port!, _address)) {
+        throw "Another program is using port $_port. Close it, or change the port on the Host page.";
       }
 
       if (Platform.isLinux) {
@@ -233,7 +252,9 @@ class Session extends ChangeNotifier {
           name: hosting ? "Server" : _accountName(settings.playerName),
           custom: hosting ? settings.hostArguments : settings.playArguments,
           headless: settings.hostHeadless || noGraphics != null,
-          verbose: settings.developerMode);
+          verbose: settings.developerMode,
+          address: _address,
+          port: _port);
       final game = await _launch(
           executable,
           arguments,
@@ -307,10 +328,11 @@ class Session extends ChangeNotifier {
         return;
       }
       _set(SessionState.signingIn, "Loading the map");
-      while (run == _run && !await serverListening(Settings.instance.gamePort)) {
+      while (run == _run && !await serverListening(_port!, _address)) {
         await Future.delayed(const Duration(seconds: 2));
       }
-      if (run == _run) _set(SessionState.running, "Ready for players on port ${Settings.instance.gamePort}");
+      if (run != _run) return;
+      _set(SessionState.running, "Ready for players on ${_address.isEmpty ? "port $_port" : "$_address:$_port"}");
     } catch (error) {
       if (run == _run) await stop(reason: "$error", failure: true);
     }
@@ -370,10 +392,16 @@ String _accountName(String name) {
   return clean.isEmpty ? kDefaultPlayerName : clean;
 }
 
-/// Whether something on this computer has the game server's UDP port open
-Future<bool> serverListening(int port) async {
+/// This computer's IPv4 addresses, with the names of their network interfaces
+Future<Map<String, String>> ownAddresses() async => {
+      for (final interface in await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: true, includeLinkLocal: true))
+        for (final address in interface.addresses) address.address: interface.name
+    };
+
+/// Whether something on this computer has the game server's UDP port open, on [address] or on any
+Future<bool> serverListening(int port, [String address = ""]) async {
   try {
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port, reuseAddress: false);
+    final socket = await RawDatagramSocket.bind(address.isEmpty ? InternetAddress.anyIPv4 : address, port, reuseAddress: false);
     socket.close();
     return false;
   } on SocketException {

@@ -66,14 +66,16 @@ class PortOpener extends ChangeNotifier {
   String? address;
 
   int? _wanted;
+  String _address = "";
   PortMapping? _mapping;
   Timer? _renewal;
   Future<void> _work = Future.value();
 
-  /// Opens [port], or closes the one that is open if it's null
-  Future<void> want(int? port) {
+  /// Opens [port], or closes the one that is open if it's null. [address] is the only one the server listens on, or "".
+  Future<void> want(int? port, [String address = ""]) {
     if (port == _wanted) return _work;
     _wanted = port;
+    _address = address;
     return _work = _work.then((_) => _apply(port));
   }
 
@@ -107,7 +109,7 @@ class PortOpener extends ChangeNotifier {
     PortMapping? mapping;
     Object? problem;
     try {
-      mapping = await openPort(port);
+      mapping = await openPort(port, _address);
     } catch (error) {
       problem = error;
     }
@@ -132,9 +134,13 @@ class PortOpener extends ChangeNotifier {
 }
 
 /// Opens [port] for UDP with the first of PCP, NAT-PMP and UPnP that the router knows
-Future<PortMapping> openPort(int port) async {
+Future<PortMapping> openPort(int port, [String address = ""]) async {
   final route = await findRoute();
   if (route == null) throw "This computer isn't connected to a router, so the launcher can't open the port.";
+  if (address.isNotEmpty && address != route.self.address) {
+    throw "The server only listens on $address, but your router reaches this computer at ${route.self.address}. "
+        "Choose that one or every address.";
+  }
   final problems = <String>[];
   for (final attempt in [_openWithPcp, _openWithNatPmp, _openWithUpnp]) {
     try {

@@ -39,7 +39,7 @@ class BackendPage extends StatelessWidget {
                               alignment: Alignment.centerLeft,
                               child: stopped
                                   ? FilledButton(
-                                      onPressed: () => backend.start(server: "127.0.0.1", port: settings.gamePort).catchError((_) {}),
+                                      onPressed: () => backend.start(server: settings.hostAddress.isEmpty ? "127.0.0.1" : settings.hostAddress, port: settings.gamePort).catchError((_) {}),
                                       child: const Text("Start backend"))
                                   : OutlinedButton(
                                       onPressed: backend.state == BackendState.running ? backend.stop : null,

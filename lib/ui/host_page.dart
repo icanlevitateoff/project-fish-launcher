@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/builds.dart';
 import '../core/port_opener.dart';
 import '../core/sessions.dart';
+import '../core/settings.dart';
 import 'common.dart';
 
 class HostPage extends StatelessWidget {
@@ -53,6 +54,7 @@ class HostPage extends StatelessWidget {
                           SettingSwitch("host_headless", fallback: true, label: "Run without a window", help: "Uses much less graphics memory."),
                           SettingSwitch("host_restart",
                               fallback: true, label: "Restart after each match", help: "So that players can join a new one."),
+                          _AddressMenu(),
                           SettingField("game_port",
                               label: "Port", fallback: "7777", help: "To let people outside your home join, forward this UDP port in your router, or turn on the switch below."),
                           SettingSwitch("open_port",
@@ -65,6 +67,52 @@ class HostPage extends StatelessWidget {
                       ])))
             ]);
           }));
+}
+
+/// Which of this computer's addresses the server listens on
+class _AddressMenu extends StatefulWidget {
+  const _AddressMenu();
+
+  @override
+  State<_AddressMenu> createState() => _AddressMenuState();
+}
+
+class _AddressMenuState extends State<_AddressMenu> {
+  Map<String, String> _addresses = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    ownAddresses().then((addresses) {
+      if (mounted) setState(() => _addresses = addresses);
+    }, onError: (_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Settings.instance,
+      builder: (context, _) {
+        final chosen = Settings.instance.hostAddress;
+        final options = {
+          "": "Every address",
+          for (final MapEntry(key: address, value: interface) in _addresses.entries)
+            address: address == "127.0.0.1" ? "$address (only this computer)" : "$address ($interface)",
+          // Such as one from another network. The server says so when it starts.
+          if (chosen.isNotEmpty && !_addresses.containsKey(chosen)) chosen: chosen
+        };
+        return Labeled(
+            label: "Address",
+            help: "Where the server listens. Every address is right for most people. Counts from the next start.",
+            child: DropdownMenu<String>(
+                key: ValueKey((_addresses.length, chosen)),
+                expandedInsets: EdgeInsets.zero,
+                requestFocusOnTap: false,
+                initialSelection: chosen,
+                onSelected: (address) => Settings.instance.set("host_address", address ?? ""),
+                dropdownMenuEntries: [
+                  for (final MapEntry(key: address, value: label) in options.entries) DropdownMenuEntry(value: address, label: label)
+                ]));
+      });
 }
 
 class _PortStatus extends StatelessWidget {

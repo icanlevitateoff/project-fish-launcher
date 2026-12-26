@@ -24,6 +24,9 @@ and the launcher asks your router to open it while the server runs, with UPnP, N
 `"open_port": true` in `settings.json`. If your router knows none of the three, forward the port yourself. Your computer's
 own firewall also has to allow it, for example with `sudo ufw allow 7777/udp`.
 
+If the computer has several addresses, "Address" on the Host page (`"host_address"` in `settings.json`) makes the server
+listen on only one of them.
+
 ### Your own car radio
 
 Put songs into folders in the launcher's `radio` folder (Backend, "Open radio folder"). Every folder becomes a station in
