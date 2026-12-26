@@ -17,6 +17,7 @@ url="https://github.com/icanlevitateoff/project-fish-launcher"
 license=('GPL-3.0-or-later')
 depends=(
   'gtk3'
+  'libatomic'      # for the backend's Node.js
   'umu-launcher'   # runs GE-Proton inside the Steam Linux Runtime (sniper)
   '7zip'           # .zip builds
   'unrar'          # .rar builds

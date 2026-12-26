@@ -123,7 +123,12 @@ class Backend extends ChangeNotifier {
 
     final process = Platform.isWindows
         ? await Process.start(path.join(to, "lawinserver.exe"), const [], workingDirectory: to)
-        : await Process.start(path.join(toolsDirectory.path, "node"), const ["index.js"], workingDirectory: to);
+        : await Process.start(path.join(toolsDirectory.path, "node"), const ["index.js"],
+            workingDirectory: to,
+            // The AppImage brings a library that Node.js needs
+            environment: await File(path.join(toolsDirectory.path, "libatomic.so.1")).exists()
+                ? {"LD_LIBRARY_PATH": toolsDirectory.path}
+                : null);
     _process = process;
     if (Platform.isLinux) await _pidFile.writeAsString("${process.pid}");
     for (final stream in [process.stdout, process.stderr]) {

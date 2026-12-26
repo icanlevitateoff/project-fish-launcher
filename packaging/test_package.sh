@@ -54,7 +54,9 @@ echo "==> umu-run"
 "$bundle/tools/umu-run" --help | sed -n 1p
 
 echo "==> Backend"
+if [[ "$package" == *.AppImage ]]; then export LD_LIBRARY_PATH="$bundle/tools"; fi # Like the launcher does
 "$bundle/tools/node" --version
+unset LD_LIBRARY_PATH
 test -f "$bundle/tools/backend/index.js"
 
 echo "==> Legendary downloader"

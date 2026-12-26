@@ -3,7 +3,7 @@
 #
 #   packaging/package.sh [deb] [rpm] [appimage]    (all of them by default)
 #
-# Run it on Ubuntu 24.04, like CI does: the AppImage gets its 7-Zip and unrar from the system.
+# Run it on Ubuntu 24.04, like CI does: the AppImage gets its 7-Zip, unrar and libatomic from the system.
 #   sudo apt install rpm desktop-file-utils 7zip unrar curl
 set -euo pipefail
 
@@ -83,12 +83,14 @@ build_appimage() {
   ln -s usr/share/icons/hicolor/256x256/apps/fish-launcher.png "$tree/fish-launcher.png"
   ln -s fish-launcher.png "$tree/.DirIcon"
 
-  # An AppImage can't depend on packages, so the tools that unpack downloads come along. The rest is from the system.
+  # An AppImage can't depend on packages, so the tools that unpack downloads and one library come along. The rest is from the system.
   local tools="$tree/opt/$name/tools" program
   install -m755 "$(readlink -f "$(command -v unrar)")" "$tools/unrar"
   install -m755 /usr/lib/7zip/7z "$tools/7z"
   install -m644 /usr/lib/7zip/7z.so "$tools/7z.so"
-  for program in 7zip unrar; do
+  # Node.js needs it, and not every system has it
+  install -m644 /usr/lib/x86_64-linux-gnu/libatomic.so.1 "$tools/libatomic.so.1"
+  for program in 7zip unrar libatomic1; do
     install -m644 "/usr/share/doc/$program/copyright" "$tools/$program.copyright"
   done
 
