@@ -54,6 +54,22 @@ void main() {
     expect(argumentsToAllow(arguments), ["-nosplash", "-nosound", "-NullRHI"]);
   });
 
+  test("the server gets its address and port, and the game accepts the address", () {
+    final arguments = gameArguments(role: Role.server, name: "Server", custom: "", address: "192.168.1.20", port: 7778);
+    expect(arguments, containsAll(["-multihome=192.168.1.20", "-port=7778"]));
+    expect(argumentsToAllow(arguments), ["-nosplash", "-nosound", "-multihome"]);
+    expect(gameArguments(role: Role.server, name: "Server", custom: "").join(" "), isNot(contains("-multihome")));
+  });
+
+  test("a port that is taken on one address", () async {
+    final socket = await RawDatagramSocket.bind("127.0.0.1", 0);
+    expect(await serverListening(socket.port, "127.0.0.1"), isTrue);
+    expect(await serverListening(socket.port), Platform.isWindows ? anything : isTrue);
+    socket.close();
+    expect(await serverListening(socket.port, "127.0.0.1"), isFalse);
+    expect(await ownAddresses(), contains("127.0.0.1"));
+  });
+
   test("reads what the game prints", () {
     expect(readSignal("LogOnline: [UOnlineAccountCommon::ContinueLoggingIn] Login: (Completed)"), Signal.signedIn);
     expect(readSignal("LogOnlineAccount: [UOnlineAccountCommon::ContinueLoggingIn] Login: Signing in to Epic services... (LoggingIn)"), Signal.signingIn);

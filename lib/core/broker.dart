@@ -335,6 +335,8 @@ class ProtonBroker {
     }
 
     socket.setOption(SocketOption.tcpNoDelay, true);
+    // The broker can be gone before it read everything. Its exit is noticed elsewhere.
+    unawaited(socket.done.then<void>((_) {}, onError: (_) {}));
     _socket = socket;
     final hello = Completer<void>();
     socket.cast<List<int>>()

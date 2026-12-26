@@ -71,6 +71,8 @@ class Settings extends ChangeNotifier {
   String get hostArguments => get("host_arguments", "");
   bool get hostHeadless => get("host_headless", true);
   bool get hostRestart => get("host_restart", true);
+  /// The one address of this computer that the server listens on, or "" for all of them
+  String get hostAddress => get("host_address", "").trim();
   bool get openPort => get("open_port", false);
   int get gamePort => _port("game_port", 7777);
 
