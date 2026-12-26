@@ -7,7 +7,7 @@
 pkgname=fish-launcher
 # The launcher's version without the dash, which pacman doesn't allow: 1.0.0-a1 is 1.0.0a1
 # (pacman sorts 1.0.0a1 < 1.0.0a2 < 1.0.0b1 < 1.0.0)
-pkgver=1.0.0a10
+pkgver=1.0.0b1
 pkgrel=1
 # The versions started over at 1.0.0-a1 after 10.0.10; this makes pacman see that as an upgrade. Never remove it.
 epoch=1

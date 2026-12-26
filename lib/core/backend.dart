@@ -90,7 +90,9 @@ class Backend extends ChangeNotifier {
     final pid = int.tryParse(await _pidFile.readAsString());
     await _pidFile.delete();
     final program = Link("/proc/$pid/exe");
-    if (pid != null && await program.exists() && await program.target() == path.join(toolsDirectory.path, "node")) {
+    // It can end at any moment, and other people's processes don't tell
+    final running = await program.target().then<String?>((target) => target, onError: (_) => null);
+    if (pid != null && running == path.join(toolsDirectory.path, "node")) {
       log("[BACKEND] Stopping the one an earlier launcher left behind");
       Process.killPid(pid, ProcessSignal.sigkill);
       await Future.delayed(const Duration(milliseconds: 300));

@@ -15,6 +15,7 @@ import 'game_settings.dart';
 import 'linux_os.dart';
 import 'log.dart';
 import 'notifier.dart';
+import 'port_opener.dart';
 import 'radio.dart';
 import 'settings.dart';
 
@@ -70,6 +71,10 @@ enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
 
 final RegExp _oneTeamLeft = RegExp(r"TeamsLeft: 1(?!\d)");
 
+/// From season 26 on the game server only says that the match is over once everyone has seen the end.
+/// Before that it says so when the last opponent dies.
+bool waitsAfterMatch(String version) => (int.tryParse(version.split(".").first) ?? 0) < 26;
+
 Signal? readSignal(String line) {
   if (line.contains("[UOnlineAccountCommon::ContinueLoggingIn]")) {
     return line.contains("(Completed)") ? Signal.signedIn : Signal.signingIn;
@@ -90,7 +95,9 @@ class Session extends ChangeNotifier {
   static final Session player = Session._(Role.player);
   static final Session server = Session._(Role.server);
 
-  Session._(this.role);
+  Session._(this.role) {
+    if (role == Role.server) Settings.instance.addListener(_updatePort);
+  }
 
   final Role role;
   SessionState state = SessionState.idle;
@@ -128,7 +135,17 @@ class Session extends ChangeNotifier {
     message = text;
     failed = failure;
     if (text.isNotEmpty) log("[${role.name.toUpperCase()}] $text");
+    if (role == Role.server) _updatePort();
     notifyListeners();
+  }
+
+  /// The port the server started with. Changing the setting only counts for the next start.
+  int? _port;
+
+  /// The router's port is open while the server runs, and also while it restarts
+  void _updatePort() {
+    final wanted = (active || restarting) && Settings.instance.openPort;
+    unawaited(PortOpener.instance.want(wanted ? _port : null));
   }
 
   Future<void> start(Build target, {String? server, int? port}) async {
@@ -136,6 +153,7 @@ class Session extends ChangeNotifier {
     final run = ++_run;
     build = target;
     final settings = Settings.instance;
+    if (role == Role.server) _port = settings.gamePort;
     try {
       final executable = target.executable(kGameExecutable);
       if (!await executable.exists()) {
@@ -299,14 +317,24 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> _restart(int run) async {
-    _set(SessionState.running, "Match over. Restarting in 15 seconds");
-    await Future.delayed(const Duration(seconds: 15));
-    if (run != _run) return;
     final again = build!;
+    if (!waitsAfterMatch(again.version)) {
+      _set(SessionState.running, "Match over");
+    } else {
+      _set(SessionState.running, "Match over. Restarting in 15 seconds");
+      await Future.delayed(const Duration(seconds: 15));
+      if (run != _run) return;
+    }
+    final withPlayer = stopsWithPlayer;
     restarting = true;
-    await stop(reason: "");
+    final stopping = stop(reason: "Restarting for the next match");
+    stopsWithPlayer = withPlayer;
+    final stopped = _run;
+    await stopping;
     restarting = false;
-    await start(again);
+    // It could have been stopped or started in the meantime
+    if (_run == stopped) await start(again);
+    _updatePort();
   }
 
   Future<void> stop({String reason = "", bool failure = false}) async {
@@ -331,7 +359,7 @@ class Session extends ChangeNotifier {
 /// Stops the games, the backend and Proton
 Future<void> stopEverything() async {
   await Future.wait([Session.player.stop(), Session.server.stop()]);
-  await Future.wait([Backend.instance.stop(), ProtonBroker.instance.shutdown()])
+  await Future.wait([Backend.instance.stop(), ProtonBroker.instance.shutdown(), PortOpener.instance.want(null)])
       .timeout(const Duration(seconds: 8), onTimeout: () => const []);
   Settings.instance.flush();
 }

@@ -70,7 +70,8 @@ class Settings extends ChangeNotifier {
 
   String get hostArguments => get("host_arguments", "");
   bool get hostHeadless => get("host_headless", true);
-  bool get hostRestart => get("host_restart", false);
+  bool get hostRestart => get("host_restart", true);
+  bool get openPort => get("open_port", false);
   int get gamePort => _port("game_port", 7777);
 
   bool get remoteBackend => get("backend_mode", "local") == "remote";
