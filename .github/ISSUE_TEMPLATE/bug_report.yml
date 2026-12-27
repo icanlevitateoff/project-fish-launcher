@@ -1,0 +1,78 @@
+name: Bug report
+description: Report a problem with the launcher
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One bug per report, please.
+
+        Is it about something in a match, such as bots, loot or a server crash? Then report it [in the game server's repository](https://github.com/icanlevitateoff/Project-FISH-mp/issues/new?template=bug_report.yml). If you aren't sure, report it here.
+  - type: input
+    id: launcher-version
+    attributes:
+      label: Launcher version
+      description: It's at the bottom of the Settings page.
+      placeholder: "1.0.0-b4"
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      description: Leave it empty if it happens without a game.
+      placeholder: "26.30"
+  - type: input
+    id: cl-number
+    attributes:
+      label: CL number
+      description: The number after "CL-" in the build's name, if you know it.
+      placeholder: "28688692"
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux, installed with makepkg (Arch, CachyOS)
+        - Linux, .deb
+        - Linux, .rpm
+        - Linux, AppImage
+        - Linux, other
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: Windows/Linux version
+      placeholder: "Windows 11 24H2, or CachyOS with KDE"
+    validations:
+      required: true
+  - type: dropdown
+    id: bug-type
+    attributes:
+      label: Where does it go wrong?
+      options:
+        - Installing or updating the launcher
+        - Downloading a version
+        - Starting a version or signing in
+        - Hosting a server
+        - Joining a server
+        - Backend, locker or car radio
+        - The launcher's window
+        - In a match, or a game server crash
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug description
+      description: What happened, what should have happened, and how to make it happen again.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and screenshots (optional)
+      description: Drag files in here. launcher.log helps most. Find it with "Open folder" on the Logs page before you start the launcher again, because each start begins a new one and keeps only the last as launcher.old.log. Reports are public, so remove anything private first.

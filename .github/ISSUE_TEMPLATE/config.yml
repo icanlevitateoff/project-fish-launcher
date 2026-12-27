@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem in a match or with the game server
+    url: https://github.com/icanlevitateoff/Project-FISH-mp/issues/new?template=bug_report.yml
+    about: Bots, loot, vehicles, server crashes and anything else that goes wrong once the game runs. Please report these in the game server's repository.
