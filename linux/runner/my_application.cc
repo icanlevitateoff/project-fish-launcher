@@ -20,6 +20,16 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // Started a second time: that one only asks this one to come to the front
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    // Until its first frame there is nothing to show yet
+    if (gtk_widget_get_visible(GTK_WIDGET(windows->data))) {
+      gtk_window_present(GTK_WINDOW(windows->data));
+    }
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1240, 800);
@@ -76,6 +86,12 @@ static gboolean my_application_local_command_line(GApplication* application,
 
   g_application_activate(application);
   *exit_status = 0;
+  if (g_application_get_is_remote(application) &&
+      self->dart_entrypoint_arguments[0] != nullptr) {
+    g_printerr("The launcher is already open, so %s was ignored.\n",
+               self->dart_entrypoint_arguments[0]);
+    *exit_status = 1;
+  }
 
   return TRUE;
 }
@@ -124,6 +140,5 @@ MyApplication* my_application_new() {
   g_set_prgname(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     "application-id", APPLICATION_ID, nullptr));
 }

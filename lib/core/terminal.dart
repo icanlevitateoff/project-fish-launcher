@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import 'builds.dart';
+import 'instance.dart';
 import 'settings.dart';
 import 'version.dart';
 
@@ -44,6 +45,11 @@ Future<bool> answer(List<String> arguments) async {
 }
 
 Future<void> _add(String folder) async {
+  // It would overwrite the list with its own
+  if (!claimInstance()) {
+    stderr.writeln("$kAlreadyOpen Close it first, or use Add folder on its Play page.");
+    return;
+  }
   final found = folder.isEmpty ? const <Build>[] : await Library.instance.addFolder(folder);
   if (found.isNotEmpty) {
     Settings.instance.flush();
