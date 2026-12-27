@@ -54,7 +54,7 @@ class _DownloadPageState extends State<DownloadPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
           const SettingSwitch("show_experimental",
               label: "Experimental/Unsupported versions",
-              help: "Show versions above $kNewestSupportedVersion. They may not start or work properly."),
+              help: "Show versions above $kNewestSupportedVersion, which may not start or work properly, and 21.20 to 22.20, which don't run."),
           if (catalog != null) Expanded(child: _versions(catalog, offered, season))
         ]));
   }
@@ -69,7 +69,7 @@ class _DownloadPageState extends State<DownloadPage> {
       return Text(offered.any(found)
           ? "There is no version $_search in ${season!.label}. Choose All seasons above to see it."
           : catalog.any(found)
-              ? "$_search is an experimental version. Turn on the switch above to see it."
+              ? "$_search is experimental or not supported. Turn on the switch above to see it."
               : "There is no version $_search to download. Try a number like 10.40.");
     }
     return CardGrid(
@@ -93,7 +93,7 @@ class _EntryCard extends StatelessWidget {
       Expanded(
           child: Stack(fit: StackFit.expand, children: [
         Cover(version: entry.version, build: installed),
-        CoverLabel(entry.version),
+        CoverLabel(entry.version, note: hasByfron(entry.version) ? "Not supported" : null),
       ])),
       Padding(
           padding: const EdgeInsets.all(12),
@@ -113,6 +113,18 @@ class _EntryCard extends StatelessWidget {
   }
 
   Future<void> _start(BuildContext context) async {
+    if (hasByfron(entry.version)) {
+      final anyway = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                  title: Text("${entry.version} isn't supported"),
+                  content: const SizedBox(width: 420, child: Text(kByfronReason)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Download anyway")),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel"))
+                  ]));
+      if (anyway != true) return;
+    }
     final last = Settings.instance.get("download_folder", "");
     final folder = await getDirectoryPath(
         initialDirectory: last.isEmpty ? null : last, confirmButtonText: "Download here");

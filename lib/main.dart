@@ -7,10 +7,12 @@ import 'package:flutter/services.dart';
 
 import 'core/builds.dart';
 import 'core/downloads.dart';
+import 'core/instance.dart';
 import 'core/log.dart';
 import 'core/sessions.dart';
 import 'core/settings.dart';
 import 'core/terminal.dart';
+import 'ui/already_open.dart';
 import 'ui/konami.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -20,6 +22,7 @@ Future<void> main(List<String> arguments) async {
   Settings.instance.load();
   Library.instance.load();
   if (await answer(arguments)) exit(0);
+  if (!claimInstance()) return runApp(const AlreadyOpen());
 
   openLog();
   FlutterError.onError = (details) {

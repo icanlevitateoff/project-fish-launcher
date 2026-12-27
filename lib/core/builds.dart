@@ -51,6 +51,16 @@ int compareVersions(String first, String second) {
   return a.length != b.length ? a.length.compareTo(b.length) : first.compareTo(second);
 }
 
+/// Epic packed the game with Byfron in 21.20 and stopped in 22.30. It encrypts the game's code, so nothing can be
+/// loaded into it, and it closes the game under Wine.
+bool hasByfron(String version) {
+  final number = RegExp(r"\d+\.\d+").firstMatch(version)?[0];
+  return number != null && compareVersions(number, "21.20") >= 0 && compareVersions(number, "22.30") < 0;
+}
+
+const String kByfronReason = "Versions 21.20 to 22.20 are protected by Byfron, an anti-cheat that keeps them from running with this launcher. "
+    "Older versions and those from 22.30 on don't have it.";
+
 enum BuildOrder {
   oldest("Oldest version first"),
   newest("Newest version first"),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fish_launcher/core/builds.dart';
+import 'package:fish_launcher/core/instance.dart';
 import 'package:fish_launcher/core/log.dart';
 import 'package:fish_launcher/core/port_opener.dart';
 import 'package:fish_launcher/core/sessions.dart';
@@ -19,6 +20,10 @@ Future<void> main(List<String> arguments) async {
   }
   final build = findVersion(valueOf(arguments, "--host"));
   if (build == null) exit(2);
+  if (!claimInstance()) {
+    stderr.writeln("$kAlreadyOpen Close it first, or host from its Host page.");
+    exit(1);
+  }
 
   openLog();
   stdout.writeln("Hosting ${build.version}. Press Ctrl+C to stop. Log: ${logFile.path}");

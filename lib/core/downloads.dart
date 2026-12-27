@@ -38,8 +38,8 @@ class CatalogEntry {
   String? get manifestAddress =>
       manifest == null || manifest!.startsWith("https://") ? manifest : "$_manifests/$manifest.manifest";
 
-  /// Newer than what the game server and backend are made for
-  bool get experimental => compareVersions(version, kNewestSupportedVersion) > 0;
+  /// Newer than what the game server and backend are made for, or can't run at all
+  bool get experimental => compareVersions(version, kNewestSupportedVersion) > 0 || hasByfron(version);
 
   static Future<List<CatalogEntry>> load() async => [
         for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List)

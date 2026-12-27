@@ -5,5 +5,6 @@ Comment=Play and host Fortnite private servers through GE-Proton
 Exec=fish-launcher
 Icon=fish-launcher
 Terminal=false
+StartupNotify=true
 Categories=Game;
 StartupWMClass=xyz.icanlevitate.FishLauncher
