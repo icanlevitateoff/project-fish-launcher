@@ -551,7 +551,11 @@ static void command_inject(char **f, int n) {
         DWORD module = 0;
         GetExitCodeThread(thread, &module);
         VirtualFreeEx(process, remote, 0, MEM_RELEASE);
-        if (module == 0) {
+        /* When the game exits meanwhile, its exit code ends up in the thread's, such as 0xc00000bb. A module
+         * always starts at a multiple of 64 KB. */
+        if ((module & 0xFFFF) != 0) {
+            emit3("error", id, "the game closed while it was loading");
+        } else if (module == 0) {
             emit3("error", id, "LoadLibraryW returned NULL in the target process (dll failed to load)");
         } else {
             char module_text[32];

@@ -60,5 +60,6 @@ Future<void> _add(String folder) async {
 Build? findVersion(String name) {
   final build = Library.instance.builds.where((build) => build.version == name).firstOrNull;
   if (build == null) stderr.writeln("There is no version \"$name\". --list shows the ones you have, and --add adds more.");
+  if (build != null && hasByfron(build.version)) stderr.writeln("${build.version} isn't supported. $kByfronReason");
   return build;
 }

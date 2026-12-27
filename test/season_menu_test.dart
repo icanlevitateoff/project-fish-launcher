@@ -95,6 +95,39 @@ void main() {
     Settings.instance.set("show_experimental", false);
     await tester.pumpAndSettle();
     expect(find.text("All seasons"), findsOneWidget);
+
+    // Versions with Byfron are hidden too, and marked where they show
+    await tester.enterText(find.byType(TextField), "21.50");
+    await tester.pumpAndSettle();
+    expect(find.text("21.50 is experimental or not supported. Turn on the switch above to see it."), findsOneWidget);
+
+    Settings.instance.set("show_experimental", true);
+    await tester.pumpAndSettle();
+    await choose(tester, "Chapter 3", "Season 3");
+    expect(find.text("Not supported"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.download));
+    await tester.pumpAndSettle();
+    expect(find.text("21.50 isn't supported"), findsOneWidget);
+    expect(find.text(kByfronReason), findsOneWidget);
+    await tester.tap(find.text("Cancel"));
+    await tester.pumpAndSettle();
+    expect(find.text("21.50 isn't supported"), findsNothing);
+    Settings.instance.set("show_experimental", false);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets("the Play page marks versions with Byfron and says why", (tester) async {
+    Library.instance.builds = [
+      for (final version in ["21.10", "21.51"]) Build(directory: "/games/$version", version: version)
+    ];
+    addTearDown(() => Library.instance.builds = []);
+    Library.instance.select(Library.instance.builds.first);
+    await open(tester, PlayPage(onBrowse: () {}));
+    expect(find.bySemanticsLabel("Fortnite 21.51, Not supported"), findsOneWidget);
+    expect(find.text(kByfronReason), findsNothing);
+    Library.instance.select(Library.instance.builds.last);
+    await tester.pumpAndSettle();
+    expect(find.text(kByfronReason), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 

@@ -142,10 +142,15 @@ void main() {
     expect(entered, 1);
   });
 
-  test("only versions above 30.00 are experimental", () {
+  test("versions with Byfron are recognized", () {
+    expect(["21.20", "21.20.1", "21.50", "21.51", "22.00", "22.20", "Fortnite 22.20"].every(hasByfron), isTrue);
+    expect(["2.12", "21.00", "21.10", "22.30", "22.40", "26.30", "My favourite"].any(hasByfron), isFalse);
+  });
+
+  test("only versions above 30.00 and those with Byfron are experimental", () {
     bool experimental(String version) => CatalogEntry(version, Uri(), null).experimental;
     expect(["1.8", "9.41", "26.30", "30.00"].any(experimental), isFalse);
-    expect(["30.10", "31.00", "40.00"].every(experimental), isTrue);
+    expect(["21.20", "22.20", "30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
 
   test("versions can be sorted by number and by how often they were played", () {

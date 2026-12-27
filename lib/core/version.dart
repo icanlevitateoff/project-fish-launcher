@@ -1,2 +1,2 @@
-const String kVersion = "1.0.0-b3";
+const String kVersion = "1.0.0-b4";
 const String kCommit = String.fromEnvironment("FISH_COMMIT", defaultValue: "local");
