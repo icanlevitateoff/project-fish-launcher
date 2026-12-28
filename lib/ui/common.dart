@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/sessions.dart';
 import '../core/settings.dart';
 import 'theme.dart';
 
@@ -202,6 +203,31 @@ class ProgressBar extends StatelessWidget {
         // In high contrast the empty part has the color of the background
         decoration: p.highContrast ? BoxDecoration(border: Border.all(color: p.line, width: p.stroke)) : null,
         child: LinearProgressIndicator(value: value, minHeight: 6, backgroundColor: p.field));
+  }
+}
+
+/// What a game or server is doing, with a bar while it downloads something
+class SessionStatus extends StatelessWidget {
+  final Session session;
+  final String prefix;
+
+  const SessionStatus(this.session, {super.key, this.prefix = ""});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = "$prefix${session.message}";
+    final progress = session.progress;
+    if (progress == null) {
+      return StatusLine(text, good: session.failed ? false : session.state == SessionState.running ? true : null);
+    }
+    // A screen reader would otherwise read out every percent
+    return Semantics(
+        label: text,
+        excludeSemantics: true,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+          StatusLine("$text: ${(progress * 100).round()}%"),
+          ProgressBar(progress)
+        ]));
   }
 }
 

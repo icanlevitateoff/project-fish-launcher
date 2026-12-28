@@ -345,13 +345,8 @@ class LaunchPanel extends StatelessWidget {
                 if (session.message.isNotEmpty)
                   Semantics(
                       liveRegion: true,
-                      child: StatusLine(session.message,
-                          good: session.failed ? false : session.state == SessionState.running ? true : null)),
-                if (!join && Session.server.active)
-                  StatusLine("Server: ${Session.server.message}",
-                      good: Session.server.state == SessionState.running ? true : null)
-                else if (!join && Session.server.failed)
-                  StatusLine("Server: ${Session.server.message}", good: false),
+                      child: SessionStatus(session)),
+                if (!join && (Session.server.active || Session.server.failed)) SessionStatus(Session.server, prefix: "Server: "),
                 SizedBox(
                     height: 56,
                     child: session.active

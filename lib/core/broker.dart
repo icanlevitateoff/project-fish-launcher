@@ -9,6 +9,7 @@ import 'package:synchronized/synchronized.dart';
 import 'files.dart';
 import 'linux_os.dart';
 import 'log.dart';
+import 'proton_log.dart';
 
 /// Value of PROTONPATH that makes umu download and use the latest GE-Proton
 const String kDefaultProtonPath = "GE-Proton";
@@ -237,7 +238,11 @@ class ProtonBroker {
     throw ProtonException("$configured is not installed. Install the umu-launcher package, which runs GE-Proton in the Steam Linux Runtime.");
   }
 
+  /// Done once the last Proton is gone and its log is in order. The next one writes to the same file.
+  Future<void> _protonLog = Future.value();
+
   Future<void> _start() async {
+    await _protonLog;
     _startedWith = _settingsFingerprint();
     final umuRun = Platform.isWindows ? null : await _resolveUmuRun();
     final broker = brokerExecutable;
@@ -362,6 +367,10 @@ class ProtonBroker {
         }, onError: (error) => log("[PROTON] Broker socket error: $error"));
     await hello.future.timeout(const Duration(seconds: 30));
     _connected = true;
+    if (environment.containsKey("PROTON_LOG")) {
+      final protonLog = ProtonLog(Directory(environment["PROTON_LOG_DIR"] ?? logs.path))..start();
+      _protonLog = umu.exitCode.then((_) => protonLog.stop());
+    }
   }
 
   void _onEvent(List<String> fields) {
@@ -473,6 +482,7 @@ class ProtonBroker {
     }
     await _server?.close();
     _server = null;
+    await _protonLog;
   }
 
   /// Kills every Windows process and stops the container
