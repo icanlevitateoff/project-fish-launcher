@@ -13,7 +13,9 @@ fish-legendary --manifest <file or url> --base-url <chunk url> [--base-url <mirr
 - `{"type": "progress", "progress": 41.5, "speed": 73400320, "eta": 610}` (percent, bytes/s, seconds)
 - `{"type": "done"}` or `{"type": "error", "message": "..."}`
 - `--check` only checks that every chunk still exists, without downloading.
-- Closing stdin stops the download. Running it again with the same folder resumes it.
+- Closing stdin or killing it stops the download with all of its processes. Running it again with the same folder
+  resumes it.
+- When a server stops answering, it gives up after about a minute. Legendary itself would retry forever.
 
 Build it with `./build.sh` (Linux, or Git Bash on Windows). PyInstaller can't cross-compile, so the Windows exe has
 to be built on Windows; CI does both.

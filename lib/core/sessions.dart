@@ -70,7 +70,7 @@ List<String> argumentsToAllow(List<String> arguments) => arguments
     .toList();
 
 /// What a line of the game's output means for us
-enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
+enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver, noDirectX12 }
 
 final RegExp _oneTeamLeft = RegExp(r"TeamsLeft: 1(?!\d)");
 
@@ -89,13 +89,19 @@ Signal? readSignal(String line) {
   if (any(const ["port 3551 failed: Connection refused", "Unable to login to Fortnite servers", "HTTP 400 response from ", "Network failure when attempting to check platform restrictions", "UOnlineAccountCommon::ForceLogout"])) {
     return Signal.noBackend;
   }
+  if (line.contains("HandleError: MissingRequiredShadersError")) return Signal.noDirectX12;
   if (line.contains("FOnlineSubsystemGoogleCommon::Shutdown()")) return Signal.closing;
   return _oneTeamLeft.hasMatch(line) ? Signal.matchOver : null;
 }
 
 /// Why a game that nobody stopped is gone, or nothing if it closed normally. Not every crash gets into
 /// the game's output, but Windows' own errors, such as 0xC0000005, end up in the exit code.
-String exitReason(int code, {required bool loaded}) {
+/// Without its DirectX 12 files, which common copies of 30.00 lack, the game changes its own setting to
+/// DirectX 11 and closes.
+String exitReason(int code, {required bool loaded, bool noDirectX12 = false}) {
+  if (noDirectX12 && !loaded) {
+    return "This copy of the game has no DirectX 12 files, so it closes and switches to DirectX 11. Start it again.";
+  }
   // -1 is ours, for when the game runner is gone too
   final crashed = code != -1 && code.toUnsigned(32) >= 0xC0000000;
   final text = crashed ? "code 0x${code.toUnsigned(32).toRadixString(16).toUpperCase()}" : "code $code";
@@ -316,6 +322,7 @@ class Session extends ChangeNotifier {
 
   void _watch(ProtonProcess game, int run, File dll) {
     var injected = false;
+    var noDirectX12 = false;
     void onLine(List<int> bytes) {
       final line = utf8.decode(bytes, allowMalformed: true);
       log("[${role.name.toUpperCase()}] $line");
@@ -331,6 +338,8 @@ class Session extends ChangeNotifier {
           stop(reason: "The game could not sign in to the backend. The logs say more.", failure: true);
         case Signal.broken:
           stop(reason: "The game crashed. The logs say more.", failure: true);
+        case Signal.noDirectX12:
+          noDirectX12 = true;
         case Signal.closing:
           stop(reason: "");
         case Signal.matchOver when role == Role.server && !testing && Settings.instance.hostRestart:
@@ -344,7 +353,7 @@ class Session extends ChangeNotifier {
     unawaited(game.exitCode.then((code) {
       if (run != _run) return;
       log("[${role.name.toUpperCase()}] The game exited with code $code");
-      final reason = exitReason(code, loaded: injected);
+      final reason = exitReason(code, loaded: injected, noDirectX12: noDirectX12);
       stop(reason: reason, failure: reason.isNotEmpty);
     }));
   }
