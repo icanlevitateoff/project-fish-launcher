@@ -116,18 +116,23 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets("the Play page marks versions with Byfron and says why", (tester) async {
+  testWidgets("the Play page marks unsupported versions and says why", (tester) async {
     Library.instance.builds = [
-      for (final version in ["21.10", "21.51"]) Build(directory: "/games/$version", version: version)
+      for (final version in ["21.10", "21.51", "32.11"]) Build(directory: "/games/$version", version: version)
     ];
     addTearDown(() => Library.instance.builds = []);
     Library.instance.select(Library.instance.builds.first);
     await open(tester, PlayPage(onBrowse: () {}));
     expect(find.bySemanticsLabel("Fortnite 21.51, Not supported"), findsOneWidget);
     expect(find.text(kByfronReason), findsNothing);
-    Library.instance.select(Library.instance.builds.last);
+    Library.instance.select(Library.instance.builds[1]);
     await tester.pumpAndSettle();
     expect(find.text(kByfronReason), findsOneWidget);
+    expect(find.bySemanticsLabel("Fortnite 32.11, Not supported"), findsOneWidget);
+    Library.instance.select(Library.instance.builds.last);
+    await tester.pumpAndSettle();
+    expect(find.text(kEasyAntiCheatReason), findsOneWidget);
+    expect(find.text("Launch 32.11"), findsOneWidget, reason: "it's not blocked");
     await tester.pump(const Duration(seconds: 1));
   });
 

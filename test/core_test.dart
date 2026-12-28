@@ -153,9 +153,10 @@ void main() {
     expect(entered, 1);
   });
 
-  test("versions with Byfron are recognized", () {
-    expect(["21.20", "21.20.1", "21.50", "21.51", "22.00", "22.20", "Fortnite 22.20"].every(hasByfron), isTrue);
-    expect(["2.12", "21.00", "21.10", "22.30", "22.40", "26.30", "My favourite"].any(hasByfron), isFalse);
+  test("versions with an anti-cheat that blocks us are recognized", () {
+    expect(["21.20", "21.20.1", "21.50", "21.51", "22.00", "22.20", "Fortnite 22.20"].map(whyUnsupported), everyElement(kByfronReason));
+    expect(["30.10", "31.00", "Fortnite 32.11", "40.00"].map(whyUnsupported), everyElement(kEasyAntiCheatReason));
+    expect(["2.12", "21.00", "21.10", "22.30", "22.40", "26.30", "30.00", "My favourite"].map(whyUnsupported), everyElement(isNull));
   });
 
   test("only versions above 30.00 and those with Byfron are experimental", () {

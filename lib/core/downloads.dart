@@ -24,8 +24,6 @@ const List<String> _epicServers = [
   "https://egdownload.fastly-edge.com/Builds/Fortnite/CloudDir",
 ];
 
-const String kNewestSupportedVersion = "30.00";
-
 /// A version that can be downloaded: from Epic's servers if [manifest] is set, otherwise as an archive
 class CatalogEntry {
   final String version;
@@ -38,8 +36,7 @@ class CatalogEntry {
   String? get manifestAddress =>
       manifest == null || manifest!.startsWith("https://") ? manifest : "$_manifests/$manifest.manifest";
 
-  /// Newer than what the game server and backend are made for, or can't run at all
-  bool get experimental => compareVersions(version, kNewestSupportedVersion) > 0 || hasByfron(version);
+  bool get experimental => whyUnsupported(version) != null;
 
   static Future<List<CatalogEntry>> load() async => [
         for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List)

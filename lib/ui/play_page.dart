@@ -69,7 +69,7 @@ class PlayPage extends StatelessWidget {
         final card = _BuildCard(build,
             key: ValueKey(build.directory),
             selected: build == selected,
-            note: hasByfron(build.version) ? "Not supported" : order == BuildOrder.played ? _plays(build.plays) : null,
+            note: whyUnsupported(build.version) != null ? "Not supported" : order == BuildOrder.played ? _plays(build.plays) : null,
             before: own && index > 0 ? builds[index - 1] : null,
             after: own ? builds.elementAtOrNull(index + 1) : null);
         return own ? _Movable(build, index: index, key: ValueKey(build.directory), child: card) : card;
@@ -341,7 +341,7 @@ class LaunchPanel extends StatelessWidget {
           Padding(
               padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 14, children: [
-                if (hasByfron(build_.version)) const StatusLine(kByfronReason, good: false),
+                if (whyUnsupported(build_.version) case final reason?) StatusLine(reason, good: false),
                 if (session.message.isNotEmpty)
                   Semantics(
                       liveRegion: true,

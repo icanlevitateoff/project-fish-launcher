@@ -54,7 +54,7 @@ class _DownloadPageState extends State<DownloadPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
           const SettingSwitch("show_experimental",
               label: "Experimental/Unsupported versions",
-              help: "Show versions above $kNewestSupportedVersion, which may not start or work properly, and 21.20 to 22.20, which don't run."),
+              help: "Show 21.20 to 22.20 and everything above $kNewestSupportedVersion. Anti-cheat keeps them from running with this launcher."),
           if (catalog != null) Expanded(child: _versions(catalog, offered, season))
         ]));
   }
@@ -93,7 +93,7 @@ class _EntryCard extends StatelessWidget {
       Expanded(
           child: Stack(fit: StackFit.expand, children: [
         Cover(version: entry.version, build: installed),
-        CoverLabel(entry.version, note: hasByfron(entry.version) ? "Not supported" : null),
+        CoverLabel(entry.version, note: whyUnsupported(entry.version) != null ? "Not supported" : null),
       ])),
       Padding(
           padding: const EdgeInsets.all(12),
@@ -113,12 +113,13 @@ class _EntryCard extends StatelessWidget {
   }
 
   Future<void> _start(BuildContext context) async {
-    if (hasByfron(entry.version)) {
+    final reason = whyUnsupported(entry.version);
+    if (reason != null) {
       final anyway = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
                   title: Text("${entry.version} isn't supported"),
-                  content: const SizedBox(width: 420, child: Text(kByfronReason)),
+                  content: SizedBox(width: 420, child: Text(reason)),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Download anyway")),
                     FilledButton(onPressed: () => Navigator.pop(context), child: const Text("Cancel"))

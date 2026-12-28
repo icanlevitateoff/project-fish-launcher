@@ -10,6 +10,16 @@ Runtime.
 
 `fish-launcher --help` lists the command line options.
 
+### Versions that aren't supported
+
+- **21.20 to 22.20** are protected by Byfron, an anti-cheat that encrypts the game and closes it under Wine.
+- **Everything above 30.00** checks that Epic's own launcher started it, with EasyAntiCheat. 32.11, for example, only says
+  "Please launch the game through Epic Games Launcher".
+
+Both keep our game server from working. We don't bypass a game's protection, and we don't ship or support
+patched executables. The launcher marks these versions and says why, but it doesn't stop you from trying them. We'd only
+consider support that works with completely stock game files.
+
 ### Hosting without a screen
 
 On Linux, `fish-launcher --host VERSION` also works on a machine without a display, such as a server you reach over SSH.
