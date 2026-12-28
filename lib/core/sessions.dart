@@ -121,6 +121,9 @@ class Session extends ChangeNotifier {
   String message = "";
   bool failed = false;
 
+  /// How much of a download that [message] is about is there, from 0 to 1
+  double? progress;
+
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
 
@@ -148,8 +151,17 @@ class Session extends ChangeNotifier {
     state = value;
     message = text;
     failed = failure;
+    progress = null;
     if (text.isNotEmpty) log("[${role.name.toUpperCase()}] $text");
     if (role == Role.server) _updatePort();
+    notifyListeners();
+  }
+
+  void _downloading(String text, int received, int total) {
+    if (message != text) _set(SessionState.preparing, text);
+    final percent = total > 0 ? received * 100 ~/ total : 0;
+    if (progress == percent / 100) return;
+    progress = percent / 100;
     notifyListeners();
   }
 
@@ -191,7 +203,9 @@ class Session extends ChangeNotifier {
       }
 
       _set(SessionState.preparing, "Getting the game server ready");
-      final dll = await prepareGameServerDll();
+      final dll = await prepareGameServerDll(onProgress: (received, total, {required update}) {
+        if (run == _run) _downloading(update ? "Downloading a game server update" : "Downloading the game server", received, total);
+      });
       if (run != _run) return;
 
       _set(SessionState.preparing, "Starting the backend");

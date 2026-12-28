@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -11,8 +12,8 @@ import 'settings.dart';
 const String _releases = "https://api.github.com/repos/icanlevitateoff/Project-FISH-mp/releases";
 
 /// fishmp.dll, our game server. It also runs in the player's game, where it fixes things for old servers.
-/// Downloads it if it's missing or a newer one was released.
-Future<File> prepareGameServerDll() async {
+/// Downloads it if it's missing or a newer one was released, and says how far that is.
+Future<File> prepareGameServerDll({void Function(int received, int total, {required bool update})? onProgress}) async {
   final custom = Settings.instance.gameServerDll.trim();
   if (custom.isNotEmpty) {
     final file = File(custom);
@@ -23,17 +24,15 @@ Future<File> prepareGameServerDll() async {
   final file = dataFile("game-server", "fishmp.dll");
   try {
     final asset = await _newestAsset();
-    if (await file.exists()) {
+    final update = await file.exists();
+    if (update) {
       final digest = "sha256:${sha256.convert(await file.readAsBytes())}";
       if (asset["digest"] == digest) return file;
     }
 
-    final response =
-        await http.get(Uri.parse(asset["browser_download_url"])).timeout(const Duration(minutes: 3));
-    final bytes = response.bodyBytes;
-    if (response.statusCode != 200 || bytes.length < 2 || bytes[0] != 0x4D || bytes[1] != 0x5A) {
-      throw "the download is not a DLL (HTTP ${response.statusCode})";
-    }
+    final bytes = await _download(Uri.parse(asset["browser_download_url"]),
+        (received, total) => onProgress?.call(received, total ?? asset["size"] ?? 0, update: update));
+    if (bytes.length < 2 || bytes[0] != 0x4D || bytes[1] != 0x5A) throw "the download is not a DLL";
     if (asset["digest"] != null && asset["digest"] != "sha256:${sha256.convert(bytes)}") {
       throw "the download is damaged";
     }
@@ -46,6 +45,24 @@ Future<File> prepareGameServerDll() async {
     }
   }
   return file;
+}
+
+Future<List<int>> _download(Uri address, void Function(int received, int? total) onProgress) async {
+  final client = http.Client();
+  try {
+    final response = await client.send(http.Request("GET", address)).timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) throw "HTTP ${response.statusCode}";
+    final bytes = BytesBuilder(copy: false);
+    onProgress(0, response.contentLength);
+    // A slow connection may take its time, as long as something arrives
+    await for (final piece in response.stream.timeout(const Duration(seconds: 30))) {
+      bytes.add(piece);
+      onProgress(bytes.length, response.contentLength);
+    }
+    return bytes.takeBytes();
+  } finally {
+    client.close();
+  }
 }
 
 /// The released DLL, or the newest development build in developer mode or while nothing is released
