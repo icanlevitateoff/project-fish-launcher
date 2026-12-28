@@ -65,7 +65,9 @@ void main() {
     final socket = await RawDatagramSocket.bind("127.0.0.1", 0);
     expect(await serverListening(socket.port, "127.0.0.1"), isTrue);
     expect(await serverListening(socket.port), Platform.isWindows ? anything : isTrue);
+    final closed = socket.drain<void>();
     socket.close();
+    await closed;
     expect(await serverListening(socket.port, "127.0.0.1"), isFalse);
     expect(await ownAddresses(), contains("127.0.0.1"));
   });

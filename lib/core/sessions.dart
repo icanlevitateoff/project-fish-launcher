@@ -428,7 +428,10 @@ Future<Map<String, String>> ownAddresses() async => {
 Future<bool> serverListening(int port, [String address = ""]) async {
   try {
     final socket = await RawDatagramSocket.bind(address.isEmpty ? InternetAddress.anyIPv4 : address, port, reuseAddress: false);
+    // The port is only free again once the stream ends, and the game may want it right away
+    final closed = socket.drain<void>();
     socket.close();
+    await closed;
     return false;
   } on SocketException {
     return true;
