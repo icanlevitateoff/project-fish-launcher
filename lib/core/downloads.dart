@@ -33,13 +33,27 @@ class DownloadSource {
   final Uri? archive;
   final String? manifest;
 
-  /// How much there is to download, in bytes
+  /// How much there is to download, in bytes. Without the high quality textures, if they are a choice.
   final int? size;
 
-  const DownloadSource(this.name, {this.archive, this.manifest, this.size});
+  /// An archive with only the high quality textures and DirectX 12 files, which is unpacked over the other one
+  final Uri? hqArchive;
+
+  /// How much more there is with them. Null if this source has no such choice.
+  final int? hqSize;
+
+  const DownloadSource(this.name, {this.archive, this.manifest, this.size, this.hqArchive, this.hqSize});
 
   factory DownloadSource.fromJson(Map<String, dynamic> json) => DownloadSource(json["name"],
-      archive: json["archive"] == null ? null : Uri.parse(json["archive"]), manifest: json["manifest"], size: json["size"]);
+      archive: json["archive"] == null ? null : Uri.parse(json["archive"]),
+      manifest: json["manifest"],
+      size: json["size"],
+      hqArchive: json["hqArchive"] == null ? null : Uri.parse(json["hqArchive"]),
+      hqSize: json["hqSize"]);
+
+  bool get hasHq => hqSize != null;
+
+  int? sizeWith({required bool hq}) => size == null ? null : size! + (hq ? hqSize ?? 0 : 0);
 
   /// [manifest] is either the name of one in the usual archive, or the full address of another
   String? get manifestAddress =>
@@ -63,6 +77,9 @@ class CatalogEntry {
       CatalogEntry(json["version"], [for (final source in json["sources"]) DownloadSource.fromJson(source)]);
 
   bool get experimental => whyUnsupported(version) != null;
+
+  /// 30.00 runs in DirectX 12 unless it was changed, and closes itself without those files
+  bool get hqByDefault => compareVersions(version, "30.00") >= 0;
 
   static Future<List<CatalogEntry>> load() async => [
         for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List) CatalogEntry.fromJson(entry)
@@ -91,6 +108,9 @@ enum DownloadStage { downloading, unpacking, paused, failed, done }
 class Download extends ChangeNotifier {
   final CatalogEntry entry;
   final String directory;
+
+  /// With the high quality textures and DirectX 12 files, where the source has them separately
+  final bool hq;
   DownloadSource _source;
   DownloadStage stage = DownloadStage.downloading;
 
@@ -105,7 +125,7 @@ class Download extends ChangeNotifier {
   /// Goes up with every start and pause, so that an earlier run knows it was stopped
   int _attempt = 0;
 
-  Download(this.entry, this.directory, {DownloadSource? source}) : _source = source ?? entry.sources.first;
+  Download(this.entry, this.directory, {DownloadSource? source, this.hq = false}) : _source = source ?? entry.sources.first;
 
   DownloadSource get source => _source;
 
@@ -138,43 +158,69 @@ class Download extends ChangeNotifier {
     try {
       await Directory(directory).create(recursive: true);
       final source = _source;
+      if (source.manifestAddress case final manifest?) {
+        await _fromEpic(manifest, stopped, withoutHq: source.hasHq && !hq);
+        return await _finish(stopped);
+      }
       final archive = File(path.join(directory, source.archiveName));
-      if (!await archive.exists()) {
-        if (source.manifestAddress case final manifest?) {
-          await _fromEpic(manifest, stopped);
-          return await _finish(stopped);
+      final partial = File(path.join(directory, source.partialName));
+      if (source.hqArchive case final hqArchive? when hq) {
+        final hqPartial = File("${partial.path}-hq"), hqFile = File("${archive.path}-hq");
+        final game = source.size! / source.sizeWith(hq: true)!;
+        // Either of them means that the game itself is already there
+        if (!await hqPartial.exists() && !await hqFile.exists()) {
+          await _fetchArchive(source.archive!, partial, archive, stopped, to: game);
+          if (stopped()) return;
+          await _unpackAll(archive, stopped);
+          if (stopped()) return;
+          await hqPartial.create();
+          await archive.delete();
         }
-        final partial = File(path.join(directory, source.partialName));
-        final fetch = _fetch = Fetch(source.archive!, partial);
-        try {
-          await fetch.run((received, total, speed) {
-            this.speed = speed;
-            progress = total > 0 ? received / total : null;
-            notifyListeners();
-          });
-        } finally {
-          _fetch = null;
-          speed = 0;
-        }
+        _update(DownloadStage.downloading);
+        await _fetchArchive(hqArchive, hqPartial, hqFile, stopped, from: game);
         if (stopped()) return;
-        await partial.rename(archive.path);
-      }
-      progress = null;
-      _update(DownloadStage.unpacking);
-      while (true) {
-        await _unpack(archive, stopped);
+        await _unpackAll(hqFile, stopped);
+      } else {
+        await _fetchArchive(source.archive!, partial, archive, stopped);
         if (stopped()) return;
-        final inner = await archiveInside(Directory(directory));
-        if (inner == null) break;
-        // Takes the place of the one it came in, so that trying again continues here
-        await inner.rename(archive.path);
+        await _unpackAll(archive, stopped);
       }
-      await archive.delete();
       await _finish(stopped);
     } catch (failure) {
       if (stopped()) return;
       log("[DOWNLOAD] ${entry.version}: $failure");
       _update(DownloadStage.failed, failure: "$failure");
+    }
+  }
+
+  /// Downloads to [partial], which becomes [archive] once it's complete. It takes the progress [from] there [to] there.
+  Future<void> _fetchArchive(Uri address, File partial, File archive, bool Function() stopped,
+      {double from = 0, double to = 1}) async {
+    if (await archive.exists()) return;
+    final fetch = _fetch = Fetch(address, partial);
+    try {
+      await fetch.run((received, total, speed) {
+        this.speed = speed;
+        progress = total > 0 ? from + (to - from) * received / total : null;
+        notifyListeners();
+      });
+    } finally {
+      _fetch = null;
+      speed = 0;
+    }
+    if (!stopped()) await partial.rename(archive.path);
+  }
+
+  Future<void> _unpackAll(File archive, bool Function() stopped) async {
+    progress = null;
+    _update(DownloadStage.unpacking);
+    while (true) {
+      await _unpack(archive, stopped);
+      if (stopped()) return;
+      final inner = await archiveInside(Directory(directory));
+      if (inner == null) return;
+      // Takes the place of the one it came in, so that trying again continues here
+      await inner.rename(archive.path);
     }
   }
 
@@ -184,7 +230,7 @@ class Download extends ChangeNotifier {
     if (added.isEmpty && !Library.instance.builds.any((build) => path.isWithin(directory, build.directory) || path.equals(directory, build.directory))) {
       throw "The download finished, but there is no game in it.";
     }
-    // What other sources began isn't needed any more, and can be as large as the game
+    // The archive itself, and what other sources began. That isn't needed any more, and can be as large as the game
     await for (final file in Directory(directory).list()) {
       if (file is File && path.basename(file.path).startsWith(".download")) await file.delete();
     }
@@ -233,13 +279,14 @@ class Download extends ChangeNotifier {
     }
   }
 
-  Future<void> _fromEpic(String manifest, bool Function() stopped) async {
+  Future<void> _fromEpic(String manifest, bool Function() stopped, {required bool withoutHq}) async {
     final tool = File(path.join(toolsDirectory.path, Platform.isWindows ? "fish-legendary.exe" : "fish-legendary"));
     if (!await tool.exists()) throw "${path.basename(tool.path)} is missing from the launcher. Install it again, or choose another source.";
     final process = _process = await Process.start(tool.path, [
       "--manifest", manifest,
       for (final server in _epicServers) ...["--base-url", server],
       "--output", directory,
+      if (withoutHq) "--without-hq",
     ]);
     if (stopped()) process.kill();
     process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) => log("[DOWNLOAD] $line"));
@@ -306,13 +353,15 @@ class Downloads extends ChangeNotifier {
       };
       if (entry == null || byVersion.containsKey(version) || !Directory(directory).existsSync()) continue;
       final source = entry.sources.where((source) => source.name == name).firstOrNull;
-      _add(Download(entry, directory, source: source)..stage = DownloadStage.paused);
+      // Before that was a choice, everything was downloaded
+      final hq = saved is! Map || saved["hq"] != false;
+      _add(Download(entry, directory, source: source, hq: hq)..stage = DownloadStage.paused);
     }
     notifyListeners();
   }
 
-  void start(CatalogEntry entry, String picked, {DownloadSource? source}) {
-    final download = Download(entry, downloadDirectory(entry.version, picked), source: source);
+  void start(CatalogEntry entry, String picked, {DownloadSource? source, bool hq = false}) {
+    final download = Download(entry, downloadDirectory(entry.version, picked), source: source, hq: hq);
     _add(download);
     download.run();
   }
@@ -332,7 +381,8 @@ class Downloads extends ChangeNotifier {
 
   void _changed() {
     final current = {
-      for (final download in unfinished) download.entry.version: {"directory": download.directory, "source": download.source.name}
+      for (final download in unfinished)
+        download.entry.version: {"directory": download.directory, "source": download.source.name, "hq": download.hq}
     };
     // This also runs for every bit of progress
     if (jsonEncode(current) != jsonEncode(_saved)) Settings.instance.set("downloads", current);

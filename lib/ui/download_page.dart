@@ -91,6 +91,7 @@ class _EntryCard extends StatefulWidget {
 class _EntryCardState extends State<_EntryCard> {
   CatalogEntry get entry => widget.entry;
   late DownloadSource _source = entry.sources.first;
+  late bool _hq = entry.hqByDefault;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +113,11 @@ class _EntryCardState extends State<_EntryCard> {
                     ? DownloadSourceMenu(download)
                     : installed != null
                         ? null
-                        : SourceMenu(entry, value: _source, onChanged: (source) => setState(() => _source = source))),
+                        : SourceMenu(entry,
+                            value: _source,
+                            hq: _hq,
+                            onChanged: (source) => setState(() => _source = source),
+                            onHqChanged: (hq) => setState(() => _hq = hq))),
             SizedBox(height: 48, child: _action(context, download, installed != null))
           ]))
     ]));
@@ -121,10 +126,11 @@ class _EntryCardState extends State<_EntryCard> {
   Widget _action(BuildContext context, Download? download, bool installed) {
     if (download != null && !download.finished) return DownloadControls(download);
     if (installed) return const Align(child: StatusLine("In your versions", good: true));
+    final size = _source.sizeWith(hq: _hq);
     return OutlinedButton.icon(
         onPressed: () => _start(context),
         icon: const Icon(Icons.download, size: 20),
-        label: Text(_source.size == null ? "Download" : formatSize(_source.size!), semanticsLabel: "Download ${entry.version}"));
+        label: Text(size == null ? "Download" : formatSize(size), semanticsLabel: "Download ${entry.version}"));
   }
 
   Future<void> _start(BuildContext context) async {
@@ -146,23 +152,28 @@ class _EntryCardState extends State<_EntryCard> {
         initialDirectory: last.isEmpty ? null : last, confirmButtonText: "Download here");
     if (folder == null) return;
     Settings.instance.set("download_folder", folder);
-    Downloads.instance.start(entry, folder, source: _source);
+    Downloads.instance.start(entry, folder, source: _source, hq: _hq);
   }
 }
 
-/// Chooses where a version is downloaded from. Without [onChanged] it only shows it.
+/// Chooses where a version is downloaded from, and whether it comes with the high quality textures if the source
+/// has them separately. Without [onChanged] and [onHqChanged] it only shows it.
 class SourceMenu extends StatelessWidget {
   final CatalogEntry entry;
   final DownloadSource value;
+  final bool hq;
   final ValueChanged<DownloadSource>? onChanged;
+  final ValueChanged<bool>? onHqChanged;
 
-  const SourceMenu(this.entry, {super.key, required this.value, this.onChanged});
+  const SourceMenu(this.entry, {super.key, required this.value, required this.hq, this.onChanged, this.onHqChanged});
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final name = Text(value.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style, semanticsLabel: "Source: ${value.name}");
-    if (onChanged == null || entry.sources.length == 1) {
+    final label = value.hasHq && hq ? "${value.name}, HQ" : value.name;
+    final name = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style, semanticsLabel: "Source: $label");
+    final offersHq = value.hasHq && onHqChanged != null;
+    if (onChanged == null || entry.sources.length == 1 && !offersHq) {
       return Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Align(alignment: Alignment.centerLeft, child: name));
     }
     return MenuAnchor(
@@ -172,7 +183,16 @@ class SourceMenu extends StatelessWidget {
                 value: source,
                 groupValue: value,
                 onChanged: (_) => onChanged!(source),
-                child: Text(source.size == null ? source.name : "${source.name}, ${formatSize(source.size!)}"))
+                child: Text(source.size == null ? source.name : "${source.name}, ${formatSize(source.size!)}")),
+          if (offersHq) ...[
+            const Divider(height: 8),
+            CheckboxMenuButton(
+                value: hq,
+                closeOnActivate: false,
+                onChanged: (value) => onHqChanged!(value!),
+                // Only since then are the DirectX 12 files separate
+                child: Text("HQ textures${compareVersions(entry.version, "24.30") >= 0 ? " and DirectX 12" : ""}, +${formatSize(value.hqSize!)}"))
+          ]
         ],
         builder: (context, menu, _) => Tooltip(
             message: "Choose where ${entry.version} comes from",
@@ -191,7 +211,7 @@ class DownloadSourceMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SourceMenu(download.entry,
-      value: download.source, onChanged: download.active ? null : (source) => download.source = source);
+      value: download.source, hq: download.hq, onChanged: download.active ? null : (source) => download.source = source);
 }
 
 /// What a download that isn't finished is doing, and the button to pause it or go on

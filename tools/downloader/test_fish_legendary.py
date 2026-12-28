@@ -60,7 +60,7 @@ def make_build(root):
     manifest.meta.feature_level = 18
 
     blobs = []
-    for index in range(CHUNKS):
+    for index in range(CHUNKS + 1):
         data = rng.randbytes(SIZE)
         chunk = Chunk()
         chunk.guid, chunk.hash = (1, 2, 3, index), index + 1
@@ -81,6 +81,8 @@ def make_build(root):
     layout = {f'Game/Content/pak{number}.pak': range(number * 6, number * 6 + 6) for number in range(CHUNKS // 6)}
     layout['Game/shared.bin'] = [0, 59]
     layout['empty.txt'] = []
+    layout['Game/pakchunk10optional-WindowsClient.ucas'] = [0, 30]
+    layout['Game/pakchunk10sm6-WindowsClient.ucas'] = [CHUNKS]
     for name, indexes in layout.items():
         file = FileManifest()
         file.filename, data = name, b''.join(blobs[index] for index in indexes)
@@ -175,6 +177,16 @@ def main():
         attempts = [count for path, count in Handler.downloads.items() if path.startswith('/broken/')]
         assert max(attempts) <= 14, f'a chunk was asked for {max(attempts)} times'
         print('broken server: ok')
+
+        # Without the high quality textures, only what the other files need is asked for
+        Handler.downloads.clear()
+        small = start([*args[:-1], output + ' small', '--without-hq'])
+        lines = messages(small.stdout.read())
+        assert small.wait(60) == 0 and lines[-1] == {'type': 'done'}, lines
+        names = {name for name in expected if os.path.exists(os.path.join(output + ' small', *name.split('/')))}
+        assert names == {name for name in expected if 'optional' not in name and 'sm6' not in name}, names
+        assert len([path for path in Handler.downloads if 'Chunks' in path]) == CHUNKS
+        print('without hq: ok')
 
         # A build that was removed from the server fails right away
         missing = next(path for path, _, files in os.walk(os.path.join(root, 'ChunksV4')) if files)

@@ -280,6 +280,7 @@ void main() {
         expect(source.archive?.scheme ?? Uri.parse(source.manifestAddress!).scheme, "https");
         expect(source.manifest != null && source.archive != null, isFalse);
         expect(source.size, greaterThan(1000000000));
+        expect(source.hqArchive != null, source.archive != null && source.hasHq);
       }
     }
   });

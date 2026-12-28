@@ -52,8 +52,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text("Continue"), findsNothing);
     expect(Settings.instance.get("downloads", const {}), {
-      "10.40": {"directory": "/games/10.40", "source": "Epic Games"},
-      "7.30": {"directory": "/games/7.30", "source": "Epic Games"}
+      "10.40": {"directory": "/games/10.40", "source": "Epic Games", "hq": false},
+      "7.30": {"directory": "/games/7.30", "source": "Epic Games", "hq": false}
     });
   });
 
@@ -91,6 +91,34 @@ void main() {
     addTearDown(Downloads.instance.byVersion.clear);
     final sources = Downloads.instance.byVersion.map((version, download) => MapEntry(version, download.source.name));
     expect(sources, {"13.40": "Reboot", "18.20": "Epic Games", "18.30": "Epic Games"});
+    expect(Downloads.instance.byVersion.values.every((download) => download.hq), isTrue);
     await tester.pump(const Duration(seconds: 1)); // The settings are saved a moment later
+  });
+
+  testWidgets("the high quality textures are a choice where they are separate", (tester) async {
+    final entry = CatalogEntry("26.30", [
+      const DownloadSource("Epic Games", manifest: "abc", size: 40000000000, hqSize: 34000000000),
+      const DownloadSource("Mirror", size: 20000000000)
+    ]);
+    var (source, hq) = (entry.sources.first, false);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(light: false, contrast: false),
+        home: Material(
+            child: StatefulBuilder(
+                builder: (context, setState) => SourceMenu(entry,
+                    value: source,
+                    hq: hq,
+                    onChanged: (value) => setState(() => source = value),
+                    onHqChanged: (value) => setState(() => hq = value))))));
+    await tester.tap(find.text("Epic Games"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("HQ textures and DirectX 12, +34.0 GB"));
+    await tester.pumpAndSettle();
+    expect((hq, source.sizeWith(hq: hq)), (true, 74000000000));
+    expect(find.text("Epic Games, HQ"), findsOneWidget);
+    await tester.tap(find.text("Mirror, 20.0 GB"));
+    await tester.pumpAndSettle();
+    expect(find.text("Mirror"), findsOneWidget);
+    expect(source.sizeWith(hq: hq), 20000000000);
   });
 }
