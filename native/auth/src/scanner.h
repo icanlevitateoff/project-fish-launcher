@@ -38,6 +38,9 @@ namespace Scanner
 	// Start of the function that contains Address, from .pdata (follows chained unwind info), 0 if unknown
 	uintptr_t FunctionStart(uintptr_t Address);
 
+	// Length of the function that starts at Address (only its first part if it's split), 0 if unknown
+	size_t FunctionSize(uintptr_t Address);
+
 	// Sinum's original approach: scan backwards from Address for one of the prologues
 	uintptr_t ScanBackwards(uintptr_t Address, const std::vector<std::vector<uint8_t>>& Prologues, int Limit);
 

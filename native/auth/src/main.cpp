@@ -8,6 +8,7 @@
 //    from somewhere else (newer builds) doesn't break the hook
 //  - failures are logged to %TEMP%\FishMP\auth.log instead of a Memcury message box
 //  - our FStrings live on our own heap, so FMemory::Realloc isn't needed
+//  - SetURL's vtable slot is looked up in each vtable, since it moved after 27.11
 //  - the backend url and the vtable slots can be overridden through the environment
 
 #include <windows.h>
@@ -18,6 +19,7 @@
 
 #include "log.h"
 #include "scanner.h"
+#include "slots.h"
 #include "unreal.h"
 
 namespace
@@ -55,7 +57,8 @@ namespace
 
 	LONG RedirectCount = 0;
 
-	FCurlHttpRequest* Redirect(FCurlHttpRequest* Request)
+	// SetUrlIndex belongs to the caller's vtable: -1 until the first request
+	FCurlHttpRequest* Redirect(FCurlHttpRequest* Request, const char* Name, volatile LONG& SetUrlIndex)
 	{
 		std::wstring Url;
 		if (!Http::GetURL(Request, Url))
@@ -72,8 +75,15 @@ namespace
 			if (Index == std::wstring::npos)
 				continue;
 
+			if (SetUrlIndex == -1)
+			{
+				const LONG Found = Http::FindSetURL(Request);
+				if (InterlockedCompareExchange(&SetUrlIndex, Found, -1) == -1)
+					Log::Write("%s: SetURL is at vtable slot %ld", Name, Found);
+			}
+
 			auto NewUrl = BackendUrl + Url.substr(Index + wcslen(Domain));
-			Http::SetURL(Request, NewUrl);
+			Http::SetURL(Request, SetUrlIndex, NewUrl);
 
 			auto Count = InterlockedIncrement(&RedirectCount);
 			if (Count <= 300)
@@ -96,14 +106,17 @@ namespace
 	ProcessRequestFn GameProcessRequest = nullptr;
 	ProcessRequestFn EosProcessRequest = nullptr;
 
+	volatile LONG GameSetUrlIndex = -1;
+	volatile LONG EosSetUrlIndex = -1;
+
 	bool GameProcessRequestHook(FCurlHttpRequest* Request)
 	{
-		return GameProcessRequest(Redirect(Request));
+		return GameProcessRequest(Redirect(Request, "Game", GameSetUrlIndex));
 	}
 
 	bool EosProcessRequestHook(FCurlHttpRequest* Request)
 	{
-		return EosProcessRequest(Redirect(Request));
+		return EosProcessRequest(Redirect(Request, "EOS", EosSetUrlIndex));
 	}
 
 	struct Candidate
@@ -237,8 +250,12 @@ namespace
 			Http::GetURLIndex = _wtoi(GetUrlIndex.c_str());
 		auto SetUrlIndex = Environment(L"FISH_AUTH_SETURL_INDEX");
 		if (!SetUrlIndex.empty())
+		{
 			Http::SetURLIndex = _wtoi(SetUrlIndex.c_str());
-		Log::Write("Backend %s, GetURL slot %d, SetURL slot %d", Narrow(BackendUrl).c_str(), Http::GetURLIndex, Http::SetURLIndex);
+			Http::SetURLIndexForced = true;
+		}
+		Log::Write("Backend %s, GetURL slot %d, SetURL slot %d%s", Narrow(BackendUrl).c_str(), Http::GetURLIndex, Http::SetURLIndex,
+			Http::SetURLIndexForced ? "" : " unless its code is found at another");
 
 		// Wait for the game to be unpacked
 		for (int i = 0; Scanner::FindWideStrings(Module, L"Fortnite").empty(); i++)
@@ -281,6 +298,17 @@ namespace Http
 {
 	int GetURLIndex = 0;
 	int SetURLIndex = 10;
+	bool SetURLIndexForced = false;
+
+	int FindSetURL(FCurlHttpRequest* Request)
+	{
+		if (SetURLIndexForced)
+			return SetURLIndex;
+
+		auto VTable = *reinterpret_cast<const uint8_t* const**>(Request);
+		auto Found = Slots::FindSetURL(VTable, GetURLIndex, SetURLIndex, [](const uint8_t* Code) { return Scanner::FunctionSize(reinterpret_cast<uintptr_t>(Code)); });
+		return Found == -1 ? SetURLIndex : Found;
+	}
 
 	bool GetURL(FCurlHttpRequest* Request, std::wstring& Out)
 	{
@@ -294,11 +322,11 @@ namespace Http
 		return Out.rfind(L"http", 0) == 0 || Out.rfind(L"ws", 0) == 0;
 	}
 
-	void SetURL(FCurlHttpRequest* Request, const std::wstring& URL)
+	void SetURL(FCurlHttpRequest* Request, int Index, const std::wstring& URL)
 	{
 		auto VTable = *reinterpret_cast<void***>(Request);
 		FString Value(URL);
-		reinterpret_cast<void (*)(FCurlHttpRequest*, FString*)>(VTable[SetURLIndex])(Request, &Value);
+		reinterpret_cast<void (*)(FCurlHttpRequest*, FString*)>(VTable[Index])(Request, &Value);
 	}
 }
 

@@ -151,6 +151,15 @@ namespace Scanner
 		return ImageBase + Function->BeginAddress;
 	}
 
+	size_t FunctionSize(uintptr_t Address)
+	{
+		DWORD64 ImageBase = 0;
+		auto Function = RtlLookupFunctionEntry(Address, &ImageBase, nullptr);
+		if (!Function || ImageBase + Function->BeginAddress != Address)
+			return 0;
+		return Function->EndAddress - Function->BeginAddress;
+	}
+
 	uintptr_t ScanBackwards(uintptr_t Address, const std::vector<std::vector<uint8_t>>& Prologues, int Limit)
 	{
 		for (const auto& Prologue : Prologues)

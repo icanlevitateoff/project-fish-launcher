@@ -46,10 +46,15 @@ class FCurlHttpRequest; // or any IHttpRequest implementation (EOS SDK)
 
 namespace Http
 {
-	// IHttpRequest vtable slots, as Sinum uses them (checked by Sinum up to 23.50)
+	// IHttpRequest vtable slots, as Sinum uses them (checked by Sinum up to 23.50).
+	// SetURL's is only the fallback: 30.00 has it at 13, and its destructor at 10 (see slots.h)
 	extern int GetURLIndex;
 	extern int SetURLIndex;
+	extern bool SetURLIndexForced; // set through the environment, so it isn't looked up
+
+	// SetURL's slot in this request's own vtable. The game's and the EOS SDK's can differ in the same build.
+	int FindSetURL(FCurlHttpRequest* Request);
 
 	bool GetURL(FCurlHttpRequest* Request, std::wstring& Out);
-	void SetURL(FCurlHttpRequest* Request, const std::wstring& URL);
+	void SetURL(FCurlHttpRequest* Request, int Index, const std::wstring& URL);
 }
