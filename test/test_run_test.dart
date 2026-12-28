@@ -60,6 +60,19 @@ Version  Result  Checks  Time  Server
 13.40    passed  3 of 3  5:12  1234567""");
   });
 
+  test("the line that is kept up to date says what is going on", () {
+    String line(TestReport? report) =>
+        describeProgress("12.61", const Duration(minutes: 9, seconds: 5), const Duration(minutes: 35), report, "Loading the map");
+    TestReport report(Map<String, dynamic> more) => TestReport.fromJson({
+          "checks": [for (final state in ["pass", "fail", "wait"]) {"name": "check $state", "state": state}],
+          ...more
+        });
+    expect(line(null), "12.61  9:05 of 35 min  Loading the map");
+    expect(line(report({})), "12.61  9:05 of 35 min  2/3 checks  still to come: check wait");
+    expect(line(report({"now": "12 bots\n\x1b[2Jalive"})), "12.61  9:05 of 35 min  2/3 checks  12 bots [2Jalive");
+    expect(line(report({"now": "x", "finished": true})), endsWith("the match is over, closing the server"));
+  });
+
   test("the history survives a restart, and a damaged one is kept aside", () async {
     final folder = Directory.systemTemp.createTempSync("tests");
     addTearDown(() => folder.deleteSync(recursive: true));

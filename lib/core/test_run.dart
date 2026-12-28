@@ -38,12 +38,16 @@ class TestReport {
   final int seconds;
   final List<Check> checks;
 
-  const TestReport({this.commit = "", this.finished = false, this.seconds = 0, this.checks = const []});
+  /// What is happening in the match, or "" from a server that doesn't say
+  final String now;
+
+  const TestReport({this.commit = "", this.finished = false, this.seconds = 0, this.checks = const [], this.now = ""});
 
   factory TestReport.fromJson(Map<String, dynamic> json) => TestReport(
       commit: "${json["commit"] ?? ""}",
       finished: json["finished"] == true,
       seconds: (json["seconds"] as num?)?.round() ?? 0,
+      now: "${json["now"] ?? ""}",
       checks: [for (final check in json["checks"] as List? ?? const []) Check.fromJson(check)]);
 
   /// Null while there's none, or while the server is just writing it
@@ -151,7 +155,7 @@ String describeRuns(List<(TestResult, TestResult?)> runs) {
         result.version,
         result.passed ? "passed" : "FAILED",
         "${result._all(CheckState.pass).length} of ${result.report.checks.where((check) => check.state != CheckState.skip).length}",
-        "${result.report.seconds ~/ 60}:${"${result.report.seconds % 60}".padLeft(2, "0")}",
+        _time(result.report.seconds),
         result.report.commit.isEmpty ? "?" : result.report.commit
       ]
   ];
@@ -173,6 +177,54 @@ String describeRuns(List<(TestResult, TestResult?)> runs) {
     lines.addAll(changes.map((change) => "      $change"));
   }
   return lines.join("\n");
+}
+
+/// "9:05"
+String _time(int seconds) => "${seconds ~/ 60}:${"${seconds % 60}".padLeft(2, "0")}";
+
+/// What the test is doing right now, in one line. [doing] is what the launcher itself knows.
+String describeProgress(String version, Duration passed, Duration longest, TestReport? report, String doing) {
+  final checks = report?.checks ?? const <Check>[];
+  final open = checks.where((check) => check.state == CheckState.wait).map((check) => check.name).toList();
+  return [
+    "$version  ${_time(passed.inSeconds)} of ${longest.inMinutes} min",
+    if (checks.isNotEmpty) "${checks.length - open.length}/${checks.length} checks",
+    if (report == null)
+      doing
+    else if (report.finished)
+      "the match is over, closing the server"
+    else if (report.now.isNotEmpty)
+      report.now
+    else if (open.isNotEmpty)
+      "still to come: ${open.join(", ")}"
+  ].join("  ").replaceAll(RegExp(r"[\x00-\x1f\x7f]+"), " ");
+}
+
+/// The last line of the terminal, which changes in place. Where that's not possible, such as in a file, it's
+/// written again every now and then.
+class LiveLine {
+  static const Duration _pause = Duration(seconds: 30);
+
+  // Dart only knows the names of some terminals
+  final bool _inPlace = stdout.hasTerminal &&
+      (Platform.isWindows ? stdout.supportsAnsiEscapes : !const ["", "dumb"].contains(Platform.environment["TERM"] ?? ""));
+  final Stopwatch _sinceLast = Stopwatch()..start();
+
+  void show(String text) {
+    if (_inPlace) {
+      // A longer one would wrap, and only its last part could be replaced
+      final width = max(20, stdout.terminalColumns - 1);
+      stdout.write("\r\x1b[K${text.length > width ? "${text.substring(0, width - 3)}..." : text}");
+    } else if (_sinceLast.elapsed >= _pause) {
+      _sinceLast.reset();
+      stdout.writeln("  $text");
+    }
+  }
+
+  /// Makes room for a line that stays
+  void clear() {
+    if (_inPlace) stdout.write("\r\x1b[K");
+  }
 }
 
 /// The builds that --test [names] stand for, or null after saying which one there isn't
@@ -205,6 +257,7 @@ class TestRun {
   final Duration longestSilence;
 
   bool _cancelled = false;
+  final LiveLine _live = LiveLine();
 
   TestRun({this.longest = const Duration(minutes: 35), this.longestSilence = const Duration(minutes: 10)});
 
@@ -214,6 +267,7 @@ class TestRun {
       : path.join(ProtonSettings.prefixDirectory.path, "drive_c", "users", "steamuser", "AppData", "Local", "Temp", "FishMP"));
 
   void cancel() {
+    if (!_cancelled) _say("Stopping");
     _cancelled = true;
     unawaited(Session.server.stop(reason: "Cancelled"));
   }
@@ -221,12 +275,16 @@ class TestRun {
   Future<int> run(List<Build> builds) async {
     final history = TestHistory(dataFile("tests", "history.json"));
     final runs = <(TestResult, TestResult?)>[];
+    final each = "up to ${longest.inMinutes} minutes";
+    _say(builds.length == 1 ? "This can take $each." : "Testing ${builds.length} versions one after the other. Each can take $each.");
     for (final (index, build) in builds.indexed) {
       _say("\nTesting ${build.version} (${index + 1} of ${builds.length})");
       if (whyUnsupported(build.version) case final reason?) _say("It isn't supported. $reason");
       final before = history.last(build);
       final result = await _test(build);
       if (_cancelled) break;
+      _say("${build.version} ${result.passed ? "passed" : "failed"} after ${_time(DateTime.now().difference(result.time).inSeconds)}"
+          "${result.problem.isEmpty ? "" : ": ${result.problem}"}");
       runs.add((result, before));
       await history.add(build, result);
     }
@@ -236,6 +294,7 @@ class TestRun {
   }
 
   void _say(String text) {
+    _live.clear();
     stdout.writeln(text);
     for (final line in const LineSplitter().convert(text)) {
       if (line.isNotEmpty) log("[TEST] $line");
@@ -271,6 +330,12 @@ class TestRun {
 
     var problem = "";
     final clock = Stopwatch();
+    String doing() {
+      if (server.progress case final progress?) return "${server.message}: ${(progress * 100).round()}%";
+      if (server.state != SessionState.running) return server.message;
+      return "Waiting for the first report of the game server, for at most ${longestSilence.inMinutes} minutes";
+    }
+
     var starting = true;
     unawaited(server.start(build, test: true).whenComplete(() => starting = false));
     while (starting || server.active) {
@@ -279,6 +344,7 @@ class TestRun {
       if (server.state != SessionState.preparing) clock.start();
       look();
       if (!server.active) break;
+      _live.show(describeProgress(build.version, DateTime.now().difference(time), longest, report, doing()));
       if (report?.finished ?? false) {
         // It ends by itself. If it doesn't, the match still counts.
         for (var i = 0; i < 30 && server.active; i++) {
