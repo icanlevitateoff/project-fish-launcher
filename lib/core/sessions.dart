@@ -27,6 +27,9 @@ const String _caldera =
 
 enum Role { player, server }
 
+/// What tests itself, see test_run.dart: a server without players, or a player's game that plays on a normal server
+enum TestKind { server, player }
+
 enum SessionState { idle, preparing, signingIn, running }
 
 /// Splits what the user typed, keeping -Key="a b" together
@@ -35,7 +38,7 @@ List<String> splitArguments(String text) =>
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
 List<String> gameArguments(
-    {required Role role, required String name, required String custom, bool headless = false, bool test = false, bool verbose = false, String address = "", int? port}) {
+    {required Role role, required String name, required String custom, bool headless = false, TestKind? test, bool verbose = false, String address = "", int? port}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -55,7 +58,8 @@ List<String> gameArguments(
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
-      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (test) "-fishtest", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"],
+      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (test == TestKind.server) "-fishtest", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"]
+      else if (test == TestKind.player) "-fishplaytest",
       if (verbose) "-log",
     ])
       if (!replaced.contains(key(argument))) argument,
@@ -133,8 +137,8 @@ class Session extends ChangeNotifier {
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
 
-  /// A server that plays a match on its own and reports how that went, see test_run.dart
-  bool testing = false;
+  /// The test it's part of. The server then doesn't open the router's port or restart by itself.
+  TestKind? testing;
 
   /// Whether it starts again by itself after it stops
   bool restarting = false;
@@ -178,21 +182,25 @@ class Session extends ChangeNotifier {
   int? _port;
   String _address = "";
 
+  /// Whether something still uses that port, which the server's process does for a moment after it was stopped
+  Future<bool> get portTaken async => _port != null && await serverListening(_port!, _address);
+
   /// The router's port is open while the server runs, and also while it restarts
   void _updatePort() {
-    final wanted = (active || restarting) && !testing && Settings.instance.openPort;
+    final wanted = (active || restarting) && testing == null && Settings.instance.openPort;
     unawaited(PortOpener.instance.want(wanted ? _port : null, _address));
   }
 
-  Future<void> start(Build target, {String? server, int? port, bool test = false}) async {
+  Future<void> start(Build target, {String? server, int? port, TestKind? test}) async {
     if (active) return;
     testing = test;
     final run = ++_run;
     build = target;
     final settings = Settings.instance;
     if (role == Role.server) {
-      _port = settings.gamePort;
-      _address = settings.hostAddress;
+      // The player that tests itself always joins 127.0.0.1:7777
+      _port = test == TestKind.player ? 7777 : settings.gamePort;
+      _address = test == TestKind.player ? "" : settings.hostAddress;
     }
     // The server on this computer, if there's no other one to join
     final own = Session.server.active ? Session.server._address : settings.hostAddress;
@@ -286,7 +294,7 @@ class Session extends ChangeNotifier {
           role: role,
           name: hosting ? "Server" : _accountName(settings.playerName),
           custom: hosting ? settings.hostArguments : settings.playArguments,
-          headless: settings.hostHeadless || testing || noGraphics != null,
+          headless: settings.hostHeadless || testing != null || noGraphics != null,
           test: testing,
           verbose: settings.developerMode,
           address: _address,
@@ -342,7 +350,7 @@ class Session extends ChangeNotifier {
           noDirectX12 = true;
         case Signal.closing:
           stop(reason: "");
-        case Signal.matchOver when role == Role.server && !testing && Settings.instance.hostRestart:
+        case Signal.matchOver when role == Role.server && testing == null && Settings.instance.hostRestart:
           unawaited(_restart(run));
         default:
       }
@@ -364,7 +372,7 @@ class Session extends ChangeNotifier {
       if (run != _run) return;
       if (role == Role.player) {
         _set(SessionState.running, "Playing");
-        Library.instance.countPlay(build!);
+        if (testing == null) Library.instance.countPlay(build!);
         return;
       }
       _set(SessionState.signingIn, "Loading the map");

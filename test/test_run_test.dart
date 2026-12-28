@@ -29,8 +29,10 @@ void main() {
     expect(versions(["all-supported", "9.99"]), isNull);
     expect(buildsToTest(["all"], const []), isNull);
     expect(valuesOf(["--no-window", "--test", "4.5", "26.30", "--list"], "--test"), ["4.5", "26.30"]);
-    expect(gameArguments(role: Role.server, name: "Server", custom: "", headless: true, test: true), containsAll(["-nullrhi", "-fishtest"]));
+    expect(gameArguments(role: Role.server, name: "Server", custom: "", headless: true, test: TestKind.server), containsAll(["-nullrhi", "-fishtest"]));
     expect(gameArguments(role: Role.server, name: "Server", custom: ""), isNot(contains("-fishtest")));
+    expect(gameArguments(role: Role.server, name: "Server", custom: "", test: TestKind.player).join(" "), isNot(contains("test")));
+    expect(gameArguments(role: Role.player, name: "FISH", custom: "", test: TestKind.player), contains("-fishplaytest"));
   });
 
   test("only a match that got to its end without a problem passes", () {
@@ -70,7 +72,7 @@ Version  Result  Checks  Time  Server
     expect(line(null), "12.61  9:05 of 35 min  Loading the map");
     expect(line(report({})), "12.61  9:05 of 35 min  2/3 checks  still to come: check wait");
     expect(line(report({"now": "12 bots\n\x1b[2Jalive"})), "12.61  9:05 of 35 min  2/3 checks  12 bots [2Jalive");
-    expect(line(report({"now": "x", "finished": true})), endsWith("the match is over, closing the server"));
+    expect(line(report({"now": "x", "finished": true})), endsWith("the test is over, closing the game"));
   });
 
   test("the history survives a restart, and a damaged one is kept aside", () async {
@@ -79,17 +81,18 @@ Version  Result  Checks  Time  Server
     final file = File("${folder.path}/history.json");
     const build = Build(directory: "/games/13.40", version: "13.40");
     final history = TestHistory(file);
-    expect(history.last(build), isNull);
+    expect(history.last(build, TestKind.server), isNull);
     for (var run = 0; run < 25; run++) {
-      await history.add(build, result({"loaded": "pass"}, commit: "$run"));
+      await history.add(build, TestKind.server, result({"loaded": "pass"}, commit: "$run"));
     }
-    final last = TestHistory(file).last(build)!;
+    final last = TestHistory(file).last(build, TestKind.server)!;
     expect(last.report.commit, "24");
+    expect(TestHistory(file).last(build, TestKind.player), isNull);
     expect(last.changesSince(result({"loaded": "pass"})), isEmpty);
     expect("\"commit\"".allMatches(file.readAsStringSync()), hasLength(20));
 
     file.writeAsStringSync("{");
-    expect(TestHistory(file).last(build), isNull);
+    expect(TestHistory(file).last(build, TestKind.server), isNull);
     expect(File("${file.path}.broken").existsSync(), isTrue);
   });
 }
