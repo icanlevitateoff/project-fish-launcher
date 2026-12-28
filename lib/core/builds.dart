@@ -51,15 +51,24 @@ int compareVersions(String first, String second) {
   return a.length != b.length ? a.length.compareTo(b.length) : first.compareTo(second);
 }
 
-/// Epic packed the game with Byfron in 21.20 and stopped in 22.30. It encrypts the game's code, so nothing can be
-/// loaded into it, and it closes the game under Wine.
-bool hasByfron(String version) {
-  final number = RegExp(r"\d+\.\d+").firstMatch(version)?[0];
-  return number != null && compareVersions(number, "21.20") >= 0 && compareVersions(number, "22.30") < 0;
-}
+const String kNewestSupportedVersion = "30.00";
 
+/// Epic packed the game with Byfron from 21.20 until 22.30. It encrypts the game's code, so nothing can be loaded
+/// into it, and it closes the game under Wine.
 const String kByfronReason = "Versions 21.20 to 22.20 are protected by Byfron, an anti-cheat that keeps them from running with this launcher. "
     "Older versions and those from 22.30 on don't have it.";
+
+/// Seen on 32.11, which asks to be launched through the Epic Games Launcher
+const String kEasyAntiCheatReason = "Versions above $kNewestSupportedVersion check that they were started by Epic's own launcher, with EasyAntiCheat. "
+    "That keeps them from running with this launcher. Changed game files that get around it aren't something we ship or support.";
+
+/// Why [version] isn't supported, or null if it is. The player can still try it.
+String? whyUnsupported(String version) {
+  final number = RegExp(r"\d+\.\d+").firstMatch(version)?[0];
+  if (number == null) return null;
+  if (compareVersions(number, kNewestSupportedVersion) > 0) return kEasyAntiCheatReason;
+  return compareVersions(number, "21.20") >= 0 && compareVersions(number, "22.30") < 0 ? kByfronReason : null;
+}
 
 enum BuildOrder {
   oldest("Oldest version first"),

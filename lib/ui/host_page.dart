@@ -40,7 +40,7 @@ class HostPage extends StatelessWidget {
                                     dropdownMenuEntries: [
                                       for (final build in library.builds) DropdownMenuEntry(value: build, label: build.version)
                                     ])),
-                            if (hasByfron(build.version)) const StatusLine(kByfronReason, good: false),
+                            if (whyUnsupported(build.version) case final reason?) StatusLine(reason, good: false),
                             if (session.message.isNotEmpty) SessionStatus(session),
                             Align(
                                 alignment: Alignment.centerLeft,

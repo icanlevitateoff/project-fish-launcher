@@ -35,7 +35,7 @@ List<String> splitArguments(String text) =>
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
 List<String> gameArguments(
-    {required Role role, required String name, required String custom, bool headless = false, bool verbose = false, String address = "", int? port}) {
+    {required Role role, required String name, required String custom, bool headless = false, bool test = false, bool verbose = false, String address = "", int? port}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -55,7 +55,7 @@ List<String> gameArguments(
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
-      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"],
+      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (test) "-fishtest", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"],
       if (verbose) "-log",
     ])
       if (!replaced.contains(key(argument))) argument,
@@ -127,6 +127,9 @@ class Session extends ChangeNotifier {
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
 
+  /// A server that plays a match on its own and reports how that went, see test_run.dart
+  bool testing = false;
+
   /// Whether it starts again by itself after it stops
   bool restarting = false;
 
@@ -171,12 +174,13 @@ class Session extends ChangeNotifier {
 
   /// The router's port is open while the server runs, and also while it restarts
   void _updatePort() {
-    final wanted = (active || restarting) && Settings.instance.openPort;
+    final wanted = (active || restarting) && !testing && Settings.instance.openPort;
     unawaited(PortOpener.instance.want(wanted ? _port : null, _address));
   }
 
-  Future<void> start(Build target, {String? server, int? port}) async {
+  Future<void> start(Build target, {String? server, int? port, bool test = false}) async {
     if (active) return;
+    testing = test;
     final run = ++_run;
     build = target;
     final settings = Settings.instance;
@@ -276,7 +280,8 @@ class Session extends ChangeNotifier {
           role: role,
           name: hosting ? "Server" : _accountName(settings.playerName),
           custom: hosting ? settings.hostArguments : settings.playArguments,
-          headless: settings.hostHeadless || noGraphics != null,
+          headless: settings.hostHeadless || testing || noGraphics != null,
+          test: testing,
           verbose: settings.developerMode,
           address: _address,
           port: _port);
@@ -328,7 +333,7 @@ class Session extends ChangeNotifier {
           stop(reason: "The game crashed. The logs say more.", failure: true);
         case Signal.closing:
           stop(reason: "");
-        case Signal.matchOver when role == Role.server && Settings.instance.hostRestart:
+        case Signal.matchOver when role == Role.server && !testing && Settings.instance.hostRestart:
           unawaited(_restart(run));
         default:
       }

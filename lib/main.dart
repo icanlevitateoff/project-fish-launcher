@@ -22,6 +22,8 @@ Future<void> main(List<String> arguments) async {
   Settings.instance.load();
   Library.instance.load();
   if (await answer(arguments)) exit(0);
+  // On Linux, the launcher without a window does it
+  if (arguments.contains("--test")) exit(await testVersions(arguments));
   if (!claimInstance()) return runApp(const AlreadyOpen());
 
   openLog();

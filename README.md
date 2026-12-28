@@ -10,12 +10,30 @@ Runtime.
 
 `fish-launcher --help` lists the command line options.
 
+### Versions that aren't supported
+
+- **21.20 to 22.20** are protected by Byfron, an anti-cheat that encrypts the game and closes it under Wine.
+- **Everything above 30.00** checks that Epic's own launcher started it, with EasyAntiCheat. 32.11, for example, only says
+  "Please launch the game through Epic Games Launcher".
+
+Both keep our game server from working. We don't bypass a game's protection, and we don't ship or support
+patched executables. The launcher marks these versions and says why, but it doesn't stop you from trying them. We'd only
+consider support that works with completely stock game files.
+
 ### Hosting without a screen
 
 On Linux, `fish-launcher --host VERSION` also works on a machine without a display, such as a server you reach over SSH.
 It then runs in the terminal until you press Ctrl+C. Without a display or a graphics card the game always gets
 `-nullrhi`, so it doesn't need DirectX. Add your versions with `fish-launcher --add FOLDER`. The settings are in
 `~/.local/share/project-fish-launcher/settings.json`, the same as in the window.
+
+### Testing the game server
+
+`fish-launcher --test VERSION` starts a server that plays a match with bots only, without a window or a player, and
+checks how that goes. It also takes several versions, `all`, or `all-supported`, and tests them one after the other. At
+the end it prints a table with what failed and what changed since each version's last run. The exit code is 0 only if
+everything passed. It uses the same game server DLL as the launcher, so set "Game server DLL" in the settings to test one
+you built. The launcher has to be closed meanwhile.
 
 ### Letting friends join
 
