@@ -81,6 +81,15 @@ void main() {
     expect(readSignal("LogInit: hello"), isNull);
   });
 
+  test("a crash that the game didn't write down still counts", () {
+    expect(exitReason(0, loaded: true), isEmpty);
+    expect(exitReason(0xC0000005, loaded: true), "The game crashed (code 0xC0000005). The logs may say more.");
+    expect(exitReason(-1073741819, loaded: true), contains("0xC0000005"));
+    expect(exitReason(-1, loaded: true), contains("closed unexpectedly (code -1)"));
+    expect(exitReason(3, loaded: true), contains("closed unexpectedly (code 3)"));
+    expect(exitReason(0, loaded: false), contains("before it finished loading (code 0)"));
+  });
+
   test("changes only the ini values it should", () {
     const ini = "# note\n[GameServer]\nip=127.0.0.1\nport=7777\n\n[XMPP]\nport=80\n";
     final changed = setIniValues(ini, "GameServer", {"ip": "203.0.113.7", "port": "7000"});

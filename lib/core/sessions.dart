@@ -93,6 +93,17 @@ Signal? readSignal(String line) {
   return _oneTeamLeft.hasMatch(line) ? Signal.matchOver : null;
 }
 
+/// Why a game that nobody stopped is gone, or nothing if it closed normally. Not every crash gets into
+/// the game's output, but Windows' own errors, such as 0xC0000005, end up in the exit code.
+String exitReason(int code, {required bool loaded}) {
+  // -1 is ours, for when the game runner is gone too
+  final crashed = code != -1 && code.toUnsigned(32) >= 0xC0000000;
+  final text = crashed ? "code 0x${code.toUnsigned(32).toRadixString(16).toUpperCase()}" : "code $code";
+  if (!loaded) return "The game closed before it finished loading ($text).";
+  if (code == 0) return "";
+  return "The game ${crashed ? "crashed" : "closed unexpectedly"} ($text). The logs may say more.";
+}
+
 /// The one game this computer plays, or the one it hosts
 class Session extends ChangeNotifier {
   static final Session player = Session._(Role.player);
@@ -313,8 +324,9 @@ class Session extends ChangeNotifier {
     game.stderr.listen(onLine);
     unawaited(game.exitCode.then((code) {
       if (run != _run) return;
-      final early = !injected;
-      stop(reason: early ? "The game closed before it finished loading (code $code)." : "", failure: early);
+      log("[${role.name.toUpperCase()}] The game exited with code $code");
+      final reason = exitReason(code, loaded: injected);
+      stop(reason: reason, failure: reason.isNotEmpty);
     }));
   }
 
