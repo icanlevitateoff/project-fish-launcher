@@ -69,6 +69,7 @@ class PortOpener extends ChangeNotifier {
   String _address = "";
   PortMapping? _mapping;
   Timer? _renewal;
+  void Function()? _stopListening;
   Future<void> _work = Future.value();
 
   /// Opens [port], or closes the one that is open if it's null. [address] is the only one the server listens on, or "".
@@ -89,6 +90,8 @@ class PortOpener extends ChangeNotifier {
 
   Future<void> _apply(int? port) async {
     _renewal?.cancel();
+    _stopListening?.call();
+    _stopListening = null;
     final old = _mapping;
     _mapping = null;
     if (old != null) {
@@ -113,6 +116,8 @@ class PortOpener extends ChangeNotifier {
     } catch (error) {
       problem = error;
     }
+    _stopListening?.call();
+    _stopListening = null;
     if (mapping != null) _mapping = mapping; // Even if it isn't wanted any more: then the next step closes it
     if (port != _wanted) return;
 
@@ -127,9 +132,23 @@ class PortOpener extends ChangeNotifier {
     }
     // The router forgets it when it restarts, so this also happens if it says that it doesn't end
     final again = mapping == null ? const Duration(minutes: 5) : (mapping.lease ?? _lease) ~/ 2;
-    _renewal = Timer(again, () => _work = _work.then((_) async {
-      if (port == _wanted) await _open(port);
-    }));
+    void retry() => _work = _work.then((_) async {
+          if (port == _wanted) await _open(port);
+        });
+    _renewal = Timer(again, retry);
+    if (mapping != null) return;
+    try {
+      final route = await findRoute();
+      if (route == null) return;
+      final stop = await _awaitAnnouncement(route, () {
+        _renewal?.cancel();
+        retry();
+      });
+      if (port != _wanted) return stop();
+      _stopListening = stop;
+    } catch (error) {
+      log("[PORT] Cannot wait for the router to announce itself: $error");
+    }
   }
 }
 
@@ -153,7 +172,8 @@ Future<PortMapping> openPort(int port, [String address = ""]) async {
     }
   }
   throw problems.isEmpty
-      ? "Your router doesn't open ports by itself. Turn on UPnP in its settings, or forward UDP port $port to this computer."
+      ? "Your router didn't answer. Its UPnP may be off, or this computer's firewall holds back the answer. "
+          "Allow UDP from ${route.router.address} in the firewall, or forward UDP port $port to this computer in the router."
       : "Your router didn't open the port: ${problems.join(", ")}. Forward UDP port $port to this computer in its settings.";
 }
 
@@ -332,37 +352,65 @@ Future<PortMapping?> _openWithUpnp(Route route, int port) async {
       () => _call(service, "DeletePortMapping", which()));
 }
 
+final InternetAddress _group = InternetAddress("239.255.255.250");
+const int _ssdpPort = 1900;
+
+/// Where the router described itself the last time. It's asked first, because the search may not find it again.
+Uri? _lastDescription;
+
+Uri? _locationIn(Datagram packet) => Uri.tryParse(
+    RegExp(r"^location:\s*(\S+)", caseSensitive: false, multiLine: true).firstMatch(utf8.decode(packet.data, allowMalformed: true))?[1] ?? "");
+
+/// Anything on the network can send one, but only the router opens ports
+bool _fromRouter(Datagram packet, Uri? location, Route route) =>
+    packet.address == route.router && location?.host == route.router.address;
+
+Future<UpnpService?> _describe(Uri location) async {
+  try {
+    final service = findUpnpService(await _http(location), location);
+    if (service != null) _lastDescription = location;
+    return service;
+  } catch (error) {
+    log("[PORT] Cannot read what the router says about UPnP: $error");
+    return null;
+  }
+}
+
 Future<UpnpService?> _findUpnp(Route route) async {
+  final last = _lastDescription;
+  if (last != null && last.host == route.router.address) {
+    final service = await _describe(last);
+    if (service != null) return service;
+  }
+  _lastDescription = null;
+
   final socket = await RawDatagramSocket.bind(route.self, 0);
   final found = Completer<UpnpService?>();
-  final asked = <Uri>{};
+  final asked = <Uri>{}, others = <InternetAddress>{};
   socket.listen((event) async {
     if (event != RawSocketEvent.read) return;
     final packet = socket.receive();
-    // Anything on the network can answer, but only the router opens ports
-    if (packet == null || packet.address != route.router) return;
-    final text = utf8.decode(packet.data, allowMalformed: true);
-    final location = Uri.tryParse(RegExp(r"^location:\s*(\S+)", caseSensitive: false, multiLine: true).firstMatch(text)?[1] ?? "");
-    if (location == null || location.host != route.router.address || !asked.add(location)) return;
-    try {
-      final service = findUpnpService(await _http(location), location);
-      if (service != null && !found.isCompleted) found.complete(service);
-    } catch (error) {
-      log("[PORT] Cannot read what the router says about UPnP: $error");
+    if (packet == null) return;
+    final location = _locationIn(packet);
+    if (!_fromRouter(packet, location, route)) {
+      if (others.add(packet.address)) log("[PORT] ${packet.address.address} knows UPnP, but it isn't the router");
+      return;
     }
+    if (!asked.add(location!)) return;
+    final service = await _describe(location);
+    if (service != null && !found.isCompleted) found.complete(service);
   }, onError: (_) {});
   try {
     socket.multicastHops = 2;
     // A firewall can hold back answers to the first address, because they come from another one
-    final group = InternetAddress("239.255.255.250");
     for (var i = 0; i < 3 && !found.isCompleted; i++) {
-      for (final target in ["InternetGatewayDevice:1", "InternetGatewayDevice:2"]) {
-        for (final address in [group, route.router]) {
+      for (final target in const ["device:InternetGatewayDevice:1", "device:InternetGatewayDevice:2", "service:WANIPConnection:1", "service:WANPPPConnection:1"]) {
+        for (final address in [_group, route.router]) {
           socket.send(
               ascii.encode("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\n"
-                  "ST: urn:schemas-upnp-org:device:$target\r\n\r\n"),
+                  "ST: urn:schemas-upnp-org:$target\r\n\r\n"),
               address,
-              1900);
+              _ssdpPort);
         }
       }
       await Future.any([found.future, Future.delayed(const Duration(milliseconds: 1500))]);
@@ -372,6 +420,35 @@ Future<UpnpService?> _findUpnp(Route route) async {
   } finally {
     socket.close();
   }
+}
+
+/// Routers also announce themselves now and then. Firewalls such as ufw let that in, even where they hold back the
+/// answers to a search. Calls [onFound] after the first one, and returns what stops the listening.
+Future<void Function()> _awaitAnnouncement(Route route, void Function() onFound) async {
+  final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, _ssdpPort, reuseAddress: true, reusePort: !Platform.isWindows);
+  try {
+    socket.setRawOption(RawSocketOption(RawSocketOption.levelIPv4, Platform.isWindows ? 12 : 35, // IP_ADD_MEMBERSHIP
+        Uint8List.fromList([..._group.rawAddress, ...route.self.rawAddress])));
+  } catch (_) {
+    socket.close();
+    rethrow;
+  }
+  final asked = <Uri>{};
+  var done = false;
+  socket.listen((event) async {
+    if (event != RawSocketEvent.read) return;
+    final packet = socket.receive();
+    if (packet == null) return;
+    final location = _locationIn(packet);
+    if (!_fromRouter(packet, location, route) || !asked.add(location!) || await _describe(location) == null || done) return;
+    done = true;
+    socket.close();
+    onFound();
+  }, onError: (_) {});
+  return () {
+    done = true;
+    socket.close();
+  };
 }
 
 String? _tag(String xml, String name) =>
