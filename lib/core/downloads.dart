@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
 import 'builds.dart';
@@ -24,40 +23,50 @@ const List<String> _epicServers = [
   "https://egdownload.fastly-edge.com/Builds/Fortnite/CloudDir",
 ];
 
-/// A version that can be downloaded: from Epic's servers if [manifest] is set, otherwise as an archive
-class CatalogEntry {
-  final String version;
-  final Uri archive;
+/// The archive that every download came from before there was a choice
+const String _firstArchive = "Reboot";
+const String _epic = "Epic Games";
+
+/// Somewhere a version can be downloaded from: Epic's servers with a [manifest], or an [archive]
+class DownloadSource {
+  final String name;
+  final Uri? archive;
   final String? manifest;
 
-  const CatalogEntry(this.version, this.archive, this.manifest);
+  /// How much there is to download, in bytes
+  final int? size;
+
+  const DownloadSource(this.name, {this.archive, this.manifest, this.size});
+
+  factory DownloadSource.fromJson(Map<String, dynamic> json) => DownloadSource(json["name"],
+      archive: json["archive"] == null ? null : Uri.parse(json["archive"]), manifest: json["manifest"], size: json["size"]);
 
   /// [manifest] is either the name of one in the usual archive, or the full address of another
   String? get manifestAddress =>
       manifest == null || manifest!.startsWith("https://") ? manifest : "$_manifests/$manifest.manifest";
 
+  String _file(String start) => name == _firstArchive ? start : "$start-${name.replaceAll(RegExp("[^A-Za-z0-9]+"), "-")}";
+
+  /// Each archive has its own files, because one can't continue what another began
+  String get partialName => _file(".download");
+  String get archiveName => _file(".downloaded");
+}
+
+/// A version that can be downloaded. The first of its [sources] is the usual one.
+class CatalogEntry {
+  final String version;
+  final List<DownloadSource> sources;
+
+  const CatalogEntry(this.version, this.sources);
+
+  factory CatalogEntry.fromJson(Map<String, dynamic> json) =>
+      CatalogEntry(json["version"], [for (final source in json["sources"]) DownloadSource.fromJson(source)]);
+
   bool get experimental => whyUnsupported(version) != null;
 
   static Future<List<CatalogEntry>> load() async => [
-        for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List)
-          CatalogEntry(entry["version"], Uri.parse(entry["archive"]), entry["manifest"])
+        for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List) CatalogEntry.fromJson(entry)
       ]..sort((a, b) => compareVersions(b.version, a.version));
-}
-
-/// Archive sizes, asked from the server once and then remembered
-class ArchiveSizes {
-  static final Map<String, Future<int?>> _sizes = {};
-
-  static Future<int?> of(CatalogEntry entry) => _sizes[entry.version] ??= _ask(entry);
-
-  static Future<int?> _ask(CatalogEntry entry) async {
-    try {
-      final response = await http.head(entry.archive).timeout(const Duration(seconds: 15));
-      return response.statusCode == 200 ? int.tryParse(response.headers["content-length"] ?? "") : null;
-    } catch (_) {
-      return null;
-    }
-  }
 }
 
 String formatSize(num bytes) {
@@ -82,6 +91,7 @@ enum DownloadStage { downloading, unpacking, paused, failed, done }
 class Download extends ChangeNotifier {
   final CatalogEntry entry;
   final String directory;
+  DownloadSource _source;
   DownloadStage stage = DownloadStage.downloading;
 
   /// 0 to 1, or null while it isn't known
@@ -95,7 +105,16 @@ class Download extends ChangeNotifier {
   /// Goes up with every start and pause, so that an earlier run knows it was stopped
   int _attempt = 0;
 
-  Download(this.entry, this.directory);
+  Download(this.entry, this.directory, {DownloadSource? source}) : _source = source ?? entry.sources.first;
+
+  DownloadSource get source => _source;
+
+  /// Only while it's paused or failed. What the old source began stays, in case it's chosen again.
+  set source(DownloadSource value) {
+    if (active) return;
+    _source = value;
+    _update(DownloadStage.paused);
+  }
 
   bool get active => stage == DownloadStage.downloading || stage == DownloadStage.unpacking;
   bool get finished => stage == DownloadStage.done;
@@ -118,14 +137,15 @@ class Download extends ChangeNotifier {
     if (stopped()) return;
     try {
       await Directory(directory).create(recursive: true);
-      final partial = File(path.join(directory, ".download"));
-      final archive = File(path.join(directory, ".downloaded"));
+      final source = _source;
+      final archive = File(path.join(directory, source.archiveName));
       if (!await archive.exists()) {
-        if (entry.manifest != null && !await partial.exists() && await _fromEpic(stopped)) {
+        if (source.manifestAddress case final manifest?) {
+          await _fromEpic(manifest, stopped);
           return await _finish(stopped);
         }
-        if (stopped()) return;
-        final fetch = _fetch = Fetch(entry.archive, partial);
+        final partial = File(path.join(directory, source.partialName));
+        final fetch = _fetch = Fetch(source.archive!, partial);
         try {
           await fetch.run((received, total, speed) {
             this.speed = speed;
@@ -163,6 +183,10 @@ class Download extends ChangeNotifier {
     final added = await Library.instance.addFolder(directory);
     if (added.isEmpty && !Library.instance.builds.any((build) => path.isWithin(directory, build.directory) || path.equals(directory, build.directory))) {
       throw "The download finished, but there is no game in it.";
+    }
+    // What other sources began isn't needed any more, and can be as large as the game
+    await for (final file in Directory(directory).list()) {
+      if (file is File && path.basename(file.path).startsWith(".download")) await file.delete();
     }
     _update(DownloadStage.done);
   }
@@ -209,13 +233,11 @@ class Download extends ChangeNotifier {
     }
   }
 
-  /// Returns false if Epic no longer has this version, so that the archive is used. Once part of it
-  /// is there, a failure is thrown instead, because the archive would start over.
-  Future<bool> _fromEpic(bool Function() stopped) async {
+  Future<void> _fromEpic(String manifest, bool Function() stopped) async {
     final tool = File(path.join(toolsDirectory.path, Platform.isWindows ? "fish-legendary.exe" : "fish-legendary"));
-    if (!await tool.exists()) return false;
+    if (!await tool.exists()) throw "${path.basename(tool.path)} is missing from the launcher. Install it again, or choose another source.";
     final process = _process = await Process.start(tool.path, [
-      "--manifest", entry.manifestAddress!,
+      "--manifest", manifest,
       for (final server in _epicServers) ...["--base-url", server],
       "--output", directory,
     ]);
@@ -239,13 +261,12 @@ class Download extends ChangeNotifier {
           done = true;
         case "error":
           log("[DOWNLOAD] Epic: ${event["message"]}");
-          if (progress != null) failure = event["message"];
+          failure = event["message"];
       }
     }
     _process = null;
     speed = 0;
-    if (failure != null && !stopped()) throw failure;
-    return done;
+    if (!done && !stopped()) throw failure ?? "The download stopped unexpectedly. The logs may say more.";
   }
 }
 
@@ -272,16 +293,26 @@ class Downloads extends ChangeNotifier {
   /// Shows the unfinished downloads from last time as paused, so that they can continue
   Future<void> restore() async {
     final catalog = {for (final entry in await CatalogEntry.load()) entry.version: entry};
-    for (final MapEntry(key: version, value: directory) in _saved.entries) {
+    for (final MapEntry(key: version, value: saved) in _saved.entries) {
       final entry = catalog[version];
+      // Before there was a choice, only the folder was saved, and Epic's servers came first
+      final (directory, name) = switch (saved) {
+        {"directory": final String directory, "source": final String name} => (directory, name),
+        final String directory => (
+            directory,
+            [".download", ".downloaded"].any((name) => File(path.join(directory, name)).existsSync()) ? _firstArchive : _epic
+          ),
+        _ => ("", "")
+      };
       if (entry == null || byVersion.containsKey(version) || !Directory(directory).existsSync()) continue;
-      _add(Download(entry, directory)..stage = DownloadStage.paused);
+      final source = entry.sources.where((source) => source.name == name).firstOrNull;
+      _add(Download(entry, directory, source: source)..stage = DownloadStage.paused);
     }
     notifyListeners();
   }
 
-  void start(CatalogEntry entry, String picked) {
-    final download = Download(entry, downloadDirectory(entry.version, picked));
+  void start(CatalogEntry entry, String picked, {DownloadSource? source}) {
+    final download = Download(entry, downloadDirectory(entry.version, picked), source: source);
     _add(download);
     download.run();
   }
@@ -300,15 +331,15 @@ class Downloads extends ChangeNotifier {
   }
 
   void _changed() {
-    final current = {for (final download in unfinished) download.entry.version: download.directory};
-    if (!mapEquals(current, _saved)) Settings.instance.set("downloads", current);
+    final current = {
+      for (final download in unfinished) download.entry.version: {"directory": download.directory, "source": download.source.name}
+    };
+    // This also runs for every bit of progress
+    if (jsonEncode(current) != jsonEncode(_saved)) Settings.instance.set("downloads", current);
     notifyListeners();
   }
 
-  Map<String, String> get _saved => {
-        for (final MapEntry(:key, :value) in Settings.instance.get("downloads", const <String, dynamic>{}).entries)
-          if (value is String) key: value
-      };
+  Map<String, dynamic> get _saved => Settings.instance.get("downloads", const <String, dynamic>{});
 
   void stopAll() {
     for (final download in byVersion.values) {

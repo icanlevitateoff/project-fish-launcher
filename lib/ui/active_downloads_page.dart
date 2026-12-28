@@ -58,6 +58,8 @@ class _Row extends StatelessWidget {
                 style: text.bodySmall!.copyWith(color: download.error == null ? null : p.bad))
           ])),
           const SizedBox(width: 20),
+          SizedBox(width: 160, child: Center(child: SizedBox(height: 36, child: DownloadSourceMenu(download)))),
+          const SizedBox(width: 12),
           SizedBox(width: 260, child: Center(child: SizedBox(width: 260, height: 48, child: DownloadControls(download)))),
           // Keeps its place while the download runs, so that the rows line up
           SizedBox(

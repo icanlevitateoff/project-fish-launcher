@@ -73,16 +73,24 @@ class _DownloadPageState extends State<DownloadPage> {
               : "There is no version $_search to download. Try a number like 10.40.");
     }
     return CardGrid(
-        extent: 272,
+        extent: 316,
         count: entries.length,
         builder: (context, index) => _EntryCard(entries[index], key: ValueKey(entries[index].version)));
   }
 }
 
-class _EntryCard extends StatelessWidget {
+class _EntryCard extends StatefulWidget {
   final CatalogEntry entry;
 
   const _EntryCard(this.entry, {super.key});
+
+  @override
+  State<_EntryCard> createState() => _EntryCardState();
+}
+
+class _EntryCardState extends State<_EntryCard> {
+  CatalogEntry get entry => widget.entry;
+  late DownloadSource _source = entry.sources.first;
 
   @override
   Widget build(BuildContext context) {
@@ -97,19 +105,26 @@ class _EntryCard extends StatelessWidget {
       ])),
       Padding(
           padding: const EdgeInsets.all(12),
-          child: SizedBox(height: 48, child: _action(context, download, installed != null)))
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+            SizedBox(
+                height: 36,
+                child: download != null && !download.finished
+                    ? DownloadSourceMenu(download)
+                    : installed != null
+                        ? null
+                        : SourceMenu(entry, value: _source, onChanged: (source) => setState(() => _source = source))),
+            SizedBox(height: 48, child: _action(context, download, installed != null))
+          ]))
     ]));
   }
 
   Widget _action(BuildContext context, Download? download, bool installed) {
     if (download != null && !download.finished) return DownloadControls(download);
     if (installed) return const Align(child: StatusLine("In your versions", good: true));
-    return FutureBuilder(
-        future: ArchiveSizes.of(entry),
-        builder: (context, size) => OutlinedButton.icon(
-            onPressed: () => _start(context),
-            icon: const Icon(Icons.download, size: 20),
-            label: Text(size.data == null ? "Download" : formatSize(size.data!), semanticsLabel: "Download ${entry.version}")));
+    return OutlinedButton.icon(
+        onPressed: () => _start(context),
+        icon: const Icon(Icons.download, size: 20),
+        label: Text(_source.size == null ? "Download" : formatSize(_source.size!), semanticsLabel: "Download ${entry.version}"));
   }
 
   Future<void> _start(BuildContext context) async {
@@ -131,8 +146,52 @@ class _EntryCard extends StatelessWidget {
         initialDirectory: last.isEmpty ? null : last, confirmButtonText: "Download here");
     if (folder == null) return;
     Settings.instance.set("download_folder", folder);
-    Downloads.instance.start(entry, folder);
+    Downloads.instance.start(entry, folder, source: _source);
   }
+}
+
+/// Chooses where a version is downloaded from. Without [onChanged] it only shows it.
+class SourceMenu extends StatelessWidget {
+  final CatalogEntry entry;
+  final DownloadSource value;
+  final ValueChanged<DownloadSource>? onChanged;
+
+  const SourceMenu(this.entry, {super.key, required this.value, this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall;
+    final name = Text(value.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style, semanticsLabel: "Source: ${value.name}");
+    if (onChanged == null || entry.sources.length == 1) {
+      return Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Align(alignment: Alignment.centerLeft, child: name));
+    }
+    return MenuAnchor(
+        menuChildren: [
+          for (final source in entry.sources)
+            RadioMenuButton<DownloadSource>(
+                value: source,
+                groupValue: value,
+                onChanged: (_) => onChanged!(source),
+                child: Text(source.size == null ? source.name : "${source.name}, ${formatSize(source.size!)}"))
+        ],
+        builder: (context, menu, _) => Tooltip(
+            message: "Choose where ${entry.version} comes from",
+            child: OutlinedButton(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.only(left: 12, right: 6), minimumSize: const Size(0, 36)),
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                child: Row(children: [Expanded(child: name), const Icon(Icons.arrow_drop_down, size: 20)]))));
+  }
+}
+
+/// The source of a download, which can be changed while it's paused or failed
+class DownloadSourceMenu extends StatelessWidget {
+  final Download download;
+
+  const DownloadSourceMenu(this.download, {super.key});
+
+  @override
+  Widget build(BuildContext context) => SourceMenu(download.entry,
+      value: download.source, onChanged: download.active ? null : (source) => download.source = source);
 }
 
 /// What a download that isn't finished is doing, and the button to pause it or go on
