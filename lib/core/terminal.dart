@@ -4,6 +4,7 @@ import 'package:path/path.dart' as path;
 
 import 'builds.dart';
 import 'instance.dart';
+import 'linux_os.dart';
 import 'log.dart';
 import 'sessions.dart';
 import 'settings.dart';
@@ -21,6 +22,9 @@ Project FISH Launcher $kVersion
   fish-launcher --test VERSION     let a server play a match without players
                                    and check how it went. Also takes several
                                    versions, "all" or "all-supported"
+  fish-launcher --test VERSION --player
+                                   let the game play by itself on a server and
+                                   check that. It needs a display.
   fish-launcher --help             show this
 
 On Linux, --host works without a display too. The server then runs in the
@@ -43,6 +47,11 @@ Future<int> testVersions(List<String> arguments) async {
     stderr.writeln("Which versions? For example --test 26.30, --test all or --test all-supported.");
     return 2;
   }
+  final kind = arguments.contains("--player") ? TestKind.player : TestKind.server;
+  if (whyNoGraphics() case final reason? when kind == TestKind.player) {
+    stderr.writeln("--player draws the game, but this computer has $reason. Without --player it isn't needed.");
+    return 2;
+  }
   final builds = buildsToTest(names, Library.instance.builds);
   if (builds == null) return 2;
   if (!claimInstance()) {
@@ -51,7 +60,7 @@ Future<int> testVersions(List<String> arguments) async {
   }
   openLog();
   stdout.writeln("Press Ctrl+C to stop. Log: ${logFile.path}");
-  final run = TestRun();
+  final run = TestRun(kind);
   final signals = [
     for (final signal in [ProcessSignal.sigint, if (!Platform.isWindows) ProcessSignal.sigterm])
       signal.watch().listen((_) => run.cancel())

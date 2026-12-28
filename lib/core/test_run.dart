@@ -10,7 +10,6 @@ import 'builds.dart';
 import 'files.dart';
 import 'log.dart';
 import 'sessions.dart';
-import 'settings.dart';
 
 /// How many runs of each build stay in the history
 const int _kKeptRuns = 20;
@@ -31,7 +30,7 @@ class Check {
   Map<String, dynamic> toJson() => {"name": name, "state": state.name, "detail": detail};
 }
 
-/// What the game server writes down while it tests itself
+/// What the game server, or the player's game, writes down while it tests itself
 class TestReport {
   final String commit;
   final bool finished;
@@ -119,7 +118,7 @@ class TestResult {
   }
 }
 
-/// The earlier runs of every build, by its folder
+/// The earlier runs of every build, by its folder and the kind of test
 class TestHistory {
   final File file;
   final Map<String, List<TestResult>> _runs = {};
@@ -137,10 +136,12 @@ class TestHistory {
     }
   }
 
-  TestResult? last(Build build) => _runs[build.directory]?.lastOrNull;
+  static String _key(Build build, TestKind kind) => kind == TestKind.server ? build.directory : "${build.directory}|${kind.name}";
 
-  Future<void> add(Build build, TestResult result) {
-    final runs = _runs.putIfAbsent(build.directory, () => [])..add(result);
+  TestResult? last(Build build, TestKind kind) => _runs[_key(build, kind)]?.lastOrNull;
+
+  Future<void> add(Build build, TestKind kind, TestResult result) {
+    final runs = _runs.putIfAbsent(_key(build, kind), () => [])..add(result);
     if (runs.length > _kKeptRuns) runs.removeRange(0, runs.length - _kKeptRuns);
     return writeSafely(file, utf8.encode(const JsonEncoder.withIndent(" ").convert(_runs)));
   }
@@ -192,7 +193,7 @@ String describeProgress(String version, Duration passed, Duration longest, TestR
     if (report == null)
       doing
     else if (report.finished)
-      "the match is over, closing the server"
+      "the test is over, closing the game"
     else if (report.now.isNotEmpty)
       report.now
     else if (open.isNotEmpty)
@@ -248,18 +249,20 @@ List<Build>? buildsToTest(List<String> names, List<Build> builds) {
   return chosen;
 }
 
-/// Lets the server of one build after the other play a match without players. Returns the exit code.
+/// Tests one build after the other
 class TestRun {
-  /// The server plays a whole match in this time, or something hangs
+  final TestKind kind;
+
+  /// The server plays a whole match in this time, or the player the first part of one, or something hangs
   final Duration longest;
 
-  /// A game server that knows -fishtest reports something long before this
+  /// A game server DLL that knows the test reports something long before this
   final Duration longestSilence;
 
   bool _cancelled = false;
   final LiveLine _live = LiveLine();
 
-  TestRun({this.longest = const Duration(minutes: 35), this.longestSilence = const Duration(minutes: 10)});
+  TestRun(this.kind, {this.longest = const Duration(minutes: 35), this.longestSilence = const Duration(minutes: 10)});
 
   /// Where the game server writes its files: %TEMP%\FishMP
   Directory get _folder => Directory(Platform.isWindows
@@ -269,9 +272,26 @@ class TestRun {
   void cancel() {
     if (!_cancelled) _say("Stopping");
     _cancelled = true;
-    unawaited(Session.server.stop(reason: "Cancelled"));
+    unawaited(_stop("Cancelled"));
   }
 
+  Future<void> _stop([String reason = ""]) =>
+      Future.wait([for (final session in [Session.player, Session.server]) if (session.active) session.stop(reason: reason)]);
+
+  /// The game that the report comes from
+  Session get _tested => kind == TestKind.player ? Session.player : Session.server;
+
+  Future<void> _start(Build build) async {
+    final server = Session.server;
+    await server.start(build, test: kind);
+    if (kind == TestKind.server) return;
+    while (server.active && server.state != SessionState.running) {
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    if (server.active && !_cancelled) await Session.player.start(build, test: kind);
+  }
+
+  /// Returns the exit code
   Future<int> run(List<Build> builds) async {
     final history = TestHistory(dataFile("tests", "history.json"));
     final runs = <(TestResult, TestResult?)>[];
@@ -280,13 +300,13 @@ class TestRun {
     for (final (index, build) in builds.indexed) {
       _say("\nTesting ${build.version} (${index + 1} of ${builds.length})");
       if (whyUnsupported(build.version) case final reason?) _say("It isn't supported. $reason");
-      final before = history.last(build);
+      final before = history.last(build, kind);
       final result = await _test(build);
       if (_cancelled) break;
       _say("${build.version} ${result.passed ? "passed" : "failed"} after ${_time(DateTime.now().difference(result.time).inSeconds)}"
           "${result.problem.isEmpty ? "" : ": ${result.problem}"}");
       runs.add((result, before));
-      await history.add(build, result);
+      await history.add(build, kind, result);
     }
     if (runs.isNotEmpty) _say("\n${describeRuns(runs)}");
     if (_cancelled) _say("\nCancelled. ${runs.length} of ${builds.length} versions were tested.");
@@ -303,10 +323,10 @@ class TestRun {
 
   Iterable<File> _reports() => !_folder.existsSync()
       ? const []
-      : _folder.listSync().whereType<File>().where((file) => RegExp(r"^test-.*\.json$").hasMatch(path.basename(file.path)));
+      : _folder.listSync().whereType<File>().where((file) => RegExp(kind == TestKind.player ? r"^play-.*\.json$" : r"^test-.*\.json$").hasMatch(path.basename(file.path)));
 
   Future<TestResult> _test(Build build) async {
-    final server = Session.server;
+    final server = Session.server, tested = _tested;
     final time = DateTime.now();
     // The build can have a name of the player's own, so any report from now on is this one's
     for (final old in _reports().toList()) {
@@ -331,40 +351,48 @@ class TestRun {
     var problem = "";
     final clock = Stopwatch();
     String doing() {
-      if (server.progress case final progress?) return "${server.message}: ${(progress * 100).round()}%";
-      if (server.state != SessionState.running) return server.message;
-      return "Waiting for the first report of the game server, for at most ${longestSilence.inMinutes} minutes";
+      final current = tested.active ? tested : server;
+      if (current.progress case final progress?) return "${current.message}: ${(progress * 100).round()}%";
+      if (tested.state != SessionState.running) return current == tested ? current.message : "Server: ${current.message}";
+      return "Waiting for the first report of the ${kind == TestKind.player ? "player's game" : "game server"}, "
+          "for at most ${longestSilence.inMinutes} minutes";
     }
 
     var starting = true;
-    unawaited(server.start(build, test: true).whenComplete(() => starting = false));
-    while (starting || server.active) {
+    unawaited(_start(build).whenComplete(() => starting = false));
+    while (starting || (tested.active && server.active)) {
       await Future.delayed(const Duration(seconds: 1));
       // Proton can take minutes to install itself the first time
       if (server.state != SessionState.preparing) clock.start();
       look();
-      if (!server.active) break;
+      if (!server.active || (!starting && !tested.active)) break;
       _live.show(describeProgress(build.version, DateTime.now().difference(time), longest, report, doing()));
       if (report?.finished ?? false) {
         // It ends by itself. If it doesn't, the match still counts.
-        for (var i = 0; i < 30 && server.active; i++) {
+        for (var i = 0; i < 30 && tested.active; i++) {
           await Future.delayed(const Duration(seconds: 1));
         }
-        await server.stop();
+        await _stop();
       } else if (clock.elapsed > longest) {
         problem = "It wasn't done after ${longest.inMinutes} minutes.";
-        await server.stop();
+        await _stop();
       } else if (report == null && clock.elapsed > longestSilence) {
-        problem = "The game server didn't report anything for ${longestSilence.inMinutes} minutes. It may be too old for --test.";
-        await server.stop();
+        problem = "Nothing was reported for ${longestSilence.inMinutes} minutes. The game server DLL may be too old for this test.";
+        await _stop();
       }
     }
     // It writes the last part right before it ends
     look();
     final finished = report?.finished ?? false;
     if (!finished && problem.isEmpty) {
-      problem = server.message.isEmpty ? "The server closed before the match was over." : server.message;
+      problem = switch ((server.active, tested.message, server.message)) {
+        (true, "", _) => "The player's game closed before the test was over.",
+        (true, final message, _) => "Player: $message",
+        (_, _, "") => "The server closed before the match was over.",
+        (_, _, final message) => kind == TestKind.player ? "Server: $message" : message
+      };
     }
+    await _stop();
     await _portFree();
     return TestResult(
         version: build.version,
@@ -385,8 +413,7 @@ class TestRun {
 
   /// The next server can't start while the last one's process is still going away
   Future<void> _portFree() async {
-    final settings = Settings.instance;
-    for (var i = 0; i < 15 && await serverListening(settings.gamePort, settings.hostAddress); i++) {
+    for (var i = 0; i < 15 && await Session.server.portTaken; i++) {
       await Future.delayed(const Duration(seconds: 1));
     }
   }

@@ -30,10 +30,13 @@ It then runs in the terminal until you press Ctrl+C. Without a display or a grap
 ### Testing the game server
 
 `fish-launcher --test VERSION` starts a server that plays a match with bots only, without a window or a player, and
-checks how that goes. It also takes several versions, `all`, or `all-supported`, and tests them one after the other. At
-the end it prints a table with what failed and what changed since each version's last run. The exit code is 0 only if
-everything passed. It uses the same game server DLL as the launcher, so set "Game server DLL" in the settings to test one
-you built. The launcher has to be closed meanwhile.
+checks how that goes. With `--player` at the end, your game joins a normal server instead and plays the first minutes of
+a match by itself, which needs a display.
+
+Both also take several versions, `all`, or `all-supported`, and test them one after the other. At the end there's a table
+with what failed and what changed since each version's last run. The exit code is 0 only if everything passed. They use
+the same game server DLL as the launcher, so set "Game server DLL" in the settings to test one you built. The launcher
+has to be closed meanwhile.
 
 ### Letting friends join
 

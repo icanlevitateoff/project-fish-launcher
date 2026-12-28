@@ -27,6 +27,9 @@ const String _caldera =
 
 enum Role { player, server }
 
+/// What tests itself, see test_run.dart: a server without players, or a player's game that plays on a normal server
+enum TestKind { server, player }
+
 enum SessionState { idle, preparing, signingIn, running }
 
 /// Splits what the user typed, keeping -Key="a b" together
@@ -35,7 +38,7 @@ List<String> splitArguments(String text) =>
 
 /// The game's command line. Arguments typed by the user replace ours with the same name.
 List<String> gameArguments(
-    {required Role role, required String name, required String custom, bool headless = false, bool test = false, bool verbose = false, String address = "", int? port}) {
+    {required Role role, required String name, required String custom, bool headless = false, TestKind? test, bool verbose = false, String address = "", int? port}) {
   final own = splitArguments(custom);
   String key(String argument) => argument.split("=").first.toLowerCase();
   final replaced = own.map(key).toSet();
@@ -55,7 +58,8 @@ List<String> gameArguments(
       "-AUTH_PASSWORD=fish",
       "-AUTH_TYPE=epic",
       "-fishmp=${server ? "server" : "client"}",
-      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (test) "-fishtest", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"],
+      if (server) ...["-nosplash", "-nosound", if (headless) "-nullrhi", if (test == TestKind.server) "-fishtest", if (address.isNotEmpty) "-multihome=$address", if (port != null) "-port=$port"]
+      else if (test == TestKind.player) "-fishplaytest",
       if (verbose) "-log",
     ])
       if (!replaced.contains(key(argument))) argument,
@@ -70,7 +74,7 @@ List<String> argumentsToAllow(List<String> arguments) => arguments
     .toList();
 
 /// What a line of the game's output means for us
-enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver }
+enum Signal { signingIn, signedIn, noBackend, broken, closing, matchOver, noDirectX12 }
 
 final RegExp _oneTeamLeft = RegExp(r"TeamsLeft: 1(?!\d)");
 
@@ -89,13 +93,19 @@ Signal? readSignal(String line) {
   if (any(const ["port 3551 failed: Connection refused", "Unable to login to Fortnite servers", "HTTP 400 response from ", "Network failure when attempting to check platform restrictions", "UOnlineAccountCommon::ForceLogout"])) {
     return Signal.noBackend;
   }
+  if (line.contains("HandleError: MissingRequiredShadersError")) return Signal.noDirectX12;
   if (line.contains("FOnlineSubsystemGoogleCommon::Shutdown()")) return Signal.closing;
   return _oneTeamLeft.hasMatch(line) ? Signal.matchOver : null;
 }
 
 /// Why a game that nobody stopped is gone, or nothing if it closed normally. Not every crash gets into
 /// the game's output, but Windows' own errors, such as 0xC0000005, end up in the exit code.
-String exitReason(int code, {required bool loaded}) {
+/// Without its DirectX 12 files, which common copies of 30.00 lack, the game changes its own setting to
+/// DirectX 11 and closes.
+String exitReason(int code, {required bool loaded, bool noDirectX12 = false}) {
+  if (noDirectX12 && !loaded) {
+    return "This copy of the game has no DirectX 12 files, so it closes and switches to DirectX 11. Start it again.";
+  }
   // -1 is ours, for when the game runner is gone too
   final crashed = code != -1 && code.toUnsigned(32) >= 0xC0000000;
   final text = crashed ? "code 0x${code.toUnsigned(32).toRadixString(16).toUpperCase()}" : "code $code";
@@ -127,8 +137,8 @@ class Session extends ChangeNotifier {
   /// The server that was started just to play on it goes away with the game
   bool stopsWithPlayer = false;
 
-  /// A server that plays a match on its own and reports how that went, see test_run.dart
-  bool testing = false;
+  /// The test it's part of. The server then doesn't open the router's port or restart by itself.
+  TestKind? testing;
 
   /// Whether it starts again by itself after it stops
   bool restarting = false;
@@ -172,21 +182,25 @@ class Session extends ChangeNotifier {
   int? _port;
   String _address = "";
 
+  /// Whether something still uses that port, which the server's process does for a moment after it was stopped
+  Future<bool> get portTaken async => _port != null && await serverListening(_port!, _address);
+
   /// The router's port is open while the server runs, and also while it restarts
   void _updatePort() {
-    final wanted = (active || restarting) && !testing && Settings.instance.openPort;
+    final wanted = (active || restarting) && testing == null && Settings.instance.openPort;
     unawaited(PortOpener.instance.want(wanted ? _port : null, _address));
   }
 
-  Future<void> start(Build target, {String? server, int? port, bool test = false}) async {
+  Future<void> start(Build target, {String? server, int? port, TestKind? test}) async {
     if (active) return;
     testing = test;
     final run = ++_run;
     build = target;
     final settings = Settings.instance;
     if (role == Role.server) {
-      _port = settings.gamePort;
-      _address = settings.hostAddress;
+      // The player that tests itself always joins 127.0.0.1:7777
+      _port = test == TestKind.player ? 7777 : settings.gamePort;
+      _address = test == TestKind.player ? "" : settings.hostAddress;
     }
     // The server on this computer, if there's no other one to join
     final own = Session.server.active ? Session.server._address : settings.hostAddress;
@@ -280,7 +294,7 @@ class Session extends ChangeNotifier {
           role: role,
           name: hosting ? "Server" : _accountName(settings.playerName),
           custom: hosting ? settings.hostArguments : settings.playArguments,
-          headless: settings.hostHeadless || testing || noGraphics != null,
+          headless: settings.hostHeadless || testing != null || noGraphics != null,
           test: testing,
           verbose: settings.developerMode,
           address: _address,
@@ -316,6 +330,7 @@ class Session extends ChangeNotifier {
 
   void _watch(ProtonProcess game, int run, File dll) {
     var injected = false;
+    var noDirectX12 = false;
     void onLine(List<int> bytes) {
       final line = utf8.decode(bytes, allowMalformed: true);
       log("[${role.name.toUpperCase()}] $line");
@@ -331,9 +346,11 @@ class Session extends ChangeNotifier {
           stop(reason: "The game could not sign in to the backend. The logs say more.", failure: true);
         case Signal.broken:
           stop(reason: "The game crashed. The logs say more.", failure: true);
+        case Signal.noDirectX12:
+          noDirectX12 = true;
         case Signal.closing:
           stop(reason: "");
-        case Signal.matchOver when role == Role.server && !testing && Settings.instance.hostRestart:
+        case Signal.matchOver when role == Role.server && testing == null && Settings.instance.hostRestart:
           unawaited(_restart(run));
         default:
       }
@@ -344,7 +361,7 @@ class Session extends ChangeNotifier {
     unawaited(game.exitCode.then((code) {
       if (run != _run) return;
       log("[${role.name.toUpperCase()}] The game exited with code $code");
-      final reason = exitReason(code, loaded: injected);
+      final reason = exitReason(code, loaded: injected, noDirectX12: noDirectX12);
       stop(reason: reason, failure: reason.isNotEmpty);
     }));
   }
@@ -355,7 +372,7 @@ class Session extends ChangeNotifier {
       if (run != _run) return;
       if (role == Role.player) {
         _set(SessionState.running, "Playing");
-        Library.instance.countPlay(build!);
+        if (testing == null) Library.instance.countPlay(build!);
         return;
       }
       _set(SessionState.signingIn, "Loading the map");

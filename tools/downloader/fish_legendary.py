@@ -12,20 +12,25 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from logging.handlers import QueueHandler
 from pathlib import PurePosixPath, PureWindowsPath
 from queue import Empty
 
 import requests
 from legendary.downloader.mp.manager import DLManager
+from legendary.downloader.mp.workers import DLWorker, FileWorker
+from legendary.models.chunk import Chunk
+from legendary.models.downloading import DownloaderTaskResult, TerminateWorkerTask
 from legendary.models.json_manifest import JSONManifest
 from legendary.models.manifest import Manifest
 
 MIB = 1024 * 1024
 RESUME_FILE = '.fish-legendary.resume'
 PREFLIGHT_SAMPLES = 64
-# A chunk Legendary can't get is retried forever; it reports one failure per 7 attempts (about a minute)
+# A worker reports a chunk as failed after 7 attempts (about a minute), and Legendary then hands it out again, forever
 MAX_CHUNK_FAILURES = 3
 
 
@@ -35,6 +40,69 @@ class DownloadError(Exception):
 
 def emit(**message):
     print(json.dumps(message), flush=True)
+
+
+def get_chunk(worker, job, logger):
+    """The size of the chunk on the server, and its contents"""
+    for attempt in range(1, worker.max_retries + 1):
+        try:
+            response = worker.session.get(job.url, timeout=worker.dl_timeout)
+            response.raise_for_status()
+            data = Chunk.read_buffer(response.content, worker.secrets).data
+            if len(data) > job.shm.size:
+                raise ValueError('The chunk is too big')
+            return len(response.content), data
+        except Exception as error:
+            if attempt == worker.max_retries:
+                raise
+            logger.warning(f'Attempt {attempt} for {job.chunk_guid} failed: {error!r}')
+            # Once more immediately, then after 2, 4, 8, 16 and 32 seconds
+            if attempt > 1:
+                time.sleep(2 ** (attempt - 1))
+
+
+def run_worker(worker):
+    """Replaces DLWorker.run, which never counts its attempts: without a connection it retries forever, without
+    a pause. It also reports a failed chunk twice, so that chunk could later overwrite another one's memory."""
+    root = logging.getLogger()
+    root.handlers = [QueueHandler(worker.logging_queue)]
+    logger = logging.getLogger(worker.name)
+    logger.setLevel(worker.log_level)
+
+    try:
+        while not isinstance(job := worker.q.get(), TerminateWorkerTask):
+            # A chunk that failed before comes back as its result
+            task = {key: job.__dict__[key] for key in ('url', 'chunk_guid', 'shm')}
+            try:
+                downloaded, data = get_chunk(worker, job, logger)
+                worker.shm.buf[job.shm.offset:job.shm.offset + len(data)] = data
+                result = DownloaderTaskResult(success=True, size_downloaded=downloaded, size_decompressed=len(data),
+                                              **task)
+            except Exception as error:
+                logger.error(f'{job.chunk_guid} failed: {error!r}')
+                result = DownloaderTaskResult(success=False, **task)
+            worker.o_q.put(result)
+    except KeyboardInterrupt:
+        pass
+    worker.shm.close()
+
+
+def ends_with_parent(run):
+    """Legendary's processes otherwise carry on when the one that started them is killed"""
+    def watch():
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    def wrapper(process):
+        threading.Thread(target=watch, daemon=True).start()
+        run(process)
+    return wrapper
+
+
+# At the top level, because on Windows every process loads this file again
+DLManager.run = ends_with_parent(DLManager.run)
+DLWorker.run = ends_with_parent(run_worker)
+FileWorker.run = ends_with_parent(FileWorker.run)
 
 
 def load_manifest(source):

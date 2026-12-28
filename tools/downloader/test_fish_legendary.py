@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import Counter
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,11 +24,26 @@ CHUNKS = 60
 
 class Handler(SimpleHTTPRequestHandler):
     delay = 0
+    flaky = False
+    downloads = Counter()
+    lock = threading.Lock()
+
+    def do_HEAD(self):
+        self.path = self.path.removeprefix('/broken')
+        super().do_HEAD()
 
     def do_GET(self):
-        time.sleep(self.delay)
+        with self.lock:
+            self.downloads[self.path] += 1
+            first = self.downloads[self.path] == 1
+        # The first check passes for a broken server, because it only asks whether the chunks exist
+        if self.path.startswith('/broken/') or self.flaky and first and 'Chunks' in self.path:
+            action = partial(self.send_error, 503)
+        else:
+            action = super().do_GET
+            time.sleep(self.delay)
         try:
-            super().do_GET()
+            action()
         except ConnectionError:
             pass  # The download was stopped
 
@@ -78,6 +94,17 @@ def make_build(root):
     return expected
 
 
+def start(args):
+    return subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+
+def wait_for_progress(process, percent):
+    for line in process.stdout:
+        if json.loads(line).get('progress', 0) > percent:
+            return
+    raise AssertionError('the download ended early')
+
+
 def messages(output):
     return [json.loads(line) for line in output.splitlines()]
 
@@ -95,7 +122,26 @@ def main():
         args = [*command, '--manifest', f'{url}/test.manifest', '--base-url', f'{url}/gone', '--base-url', url,
                 '--output', output]
 
-        # Stop halfway, by closing stdin like the launcher does
+        # Gives up after about a minute, so it runs next to the others
+        broken = start([*command, '--manifest', f'{url}/test.manifest', '--base-url', f'{url}/broken',
+                        '--output', output + ' broken'])
+
+        # Nothing carries on in the background after it's killed, which is how the launcher pauses it
+        Handler.delay = 2
+        process = start([*args[:-1], output + ' killed'])
+        wait_for_progress(process, 5)
+        process.kill() if sys.platform == 'win32' else process.terminate()
+        process.stdin.close()
+        process.wait(20)
+        time.sleep(1)
+        before = sum(count for path, count in Handler.downloads.items() if not path.startswith('/broken/'))
+        time.sleep(3)
+        after = sum(count for path, count in Handler.downloads.items() if not path.startswith('/broken/'))
+        assert before == after, 'a killed download carried on'
+        process.stdout.close()
+        print('kill: ok')
+
+        # Stop halfway, by closing stdin, which also happens when the launcher closes
         Handler.delay = 1
         process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         for line in process.stdout:
@@ -108,8 +154,11 @@ def main():
         assert os.path.exists(os.path.join(output, '.fish-legendary.resume')), 'nothing to resume from'
         print('stop: ok')
 
-        # Resume it
+        # Resume it, on a server that fails the first time it's asked for a chunk
         Handler.delay = 0
+        Handler.flaky = True
+        for path in [path for path in Handler.downloads if not path.startswith('/broken/')]:
+            del Handler.downloads[path]
         result = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         lines = messages(result.stdout.read())
         assert result.wait(60) == 0 and lines[-1] == {'type': 'done'}, lines
@@ -118,6 +167,14 @@ def main():
             with open(os.path.join(output, *name.split('/')), 'rb') as file:
                 assert file.read() == data, f'{name} is wrong'
         print('resume: ok')
+
+        # A server that stops working ends the download, without a flood of attempts
+        lines = messages(broken.stdout.read())
+        assert broken.wait(60) == 1 and lines[-1]['type'] == 'error', lines
+        assert 'could not be downloaded' in lines[-1]['message'], lines
+        attempts = [count for path, count in Handler.downloads.items() if path.startswith('/broken/')]
+        assert max(attempts) <= 14, f'a chunk was asked for {max(attempts)} times'
+        print('broken server: ok')
 
         # A build that was removed from the server fails right away
         missing = next(path for path, _, files in os.walk(os.path.join(root, 'ChunksV4')) if files)

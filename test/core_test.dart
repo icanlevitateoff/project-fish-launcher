@@ -80,6 +80,7 @@ void main() {
     expect(waitsAfterMatch("4.5"), isTrue);
     expect(waitsAfterMatch("25.30"), isTrue);
     expect(waitsAfterMatch("26.30"), isFalse);
+    expect(readSignal("LogFortniteEarlyStartupPatcher: Display: HandleError: MissingRequiredShadersError"), Signal.noDirectX12);
     expect(readSignal("LogInit: hello"), isNull);
   });
 
@@ -90,6 +91,7 @@ void main() {
     expect(exitReason(-1, loaded: true), contains("closed unexpectedly (code -1)"));
     expect(exitReason(3, loaded: true), contains("closed unexpectedly (code 3)"));
     expect(exitReason(0, loaded: false), contains("before it finished loading (code 0)"));
+    expect(exitReason(0, loaded: false, noDirectX12: true), contains("Start it again"));
   });
 
   test("changes only the ini values it should", () {

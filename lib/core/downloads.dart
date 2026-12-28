@@ -209,7 +209,8 @@ class Download extends ChangeNotifier {
     }
   }
 
-  /// Returns false if Epic no longer has this version, so that the archive is used
+  /// Returns false if Epic no longer has this version, so that the archive is used. Once part of it
+  /// is there, a failure is thrown instead, because the archive would start over.
   Future<bool> _fromEpic(bool Function() stopped) async {
     final tool = File(path.join(toolsDirectory.path, Platform.isWindows ? "fish-legendary.exe" : "fish-legendary"));
     if (!await tool.exists()) return false;
@@ -221,6 +222,7 @@ class Download extends ChangeNotifier {
     if (stopped()) process.kill();
     process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) => log("[DOWNLOAD] $line"));
     var done = false;
+    String? failure;
     await for (final line in process.stdout.transform(utf8.decoder).transform(const LineSplitter())) {
       final Map<String, dynamic> event;
       try {
@@ -237,10 +239,12 @@ class Download extends ChangeNotifier {
           done = true;
         case "error":
           log("[DOWNLOAD] Epic: ${event["message"]}");
+          if (progress != null) failure = event["message"];
       }
     }
     _process = null;
     speed = 0;
+    if (failure != null && !stopped()) throw failure;
     return done;
   }
 }
