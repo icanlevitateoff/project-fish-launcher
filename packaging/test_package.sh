@@ -49,6 +49,8 @@ XDG_DATA_HOME="$(mktemp -d)" timeout 60 xvfb-run -a "$launcher" --list | tee /de
 echo "==> Launcher without a display"
 (env -u DISPLAY -u WAYLAND_DISPLAY XDG_DATA_HOME="$(mktemp -d)" "$launcher" --host 0.0 2>&1 || true) |
   tee /dev/stderr | grep "There is no version" >/dev/null
+(XDG_DATA_HOME="$(mktemp -d)" timeout 60 xvfb-run -a "$launcher" --test 0.0 2>&1 || true) |
+  tee /dev/stderr | grep "There is no version" >/dev/null
 
 echo "==> umu-run"
 "$bundle/tools/umu-run" --help | sed -n 1p

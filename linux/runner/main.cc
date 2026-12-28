@@ -5,7 +5,7 @@
 
 // Whether the arguments ask for something that needs no window
 static gboolean only_terminal(int argc, char** argv) {
-  static const gchar* const flags[] = {"--no-window", "--help", "-h", "--list", "--add", nullptr};
+  static const gchar* const flags[] = {"--no-window", "--test", "--help", "-h", "--list", "--add", nullptr};
   for (int i = 1; i < argc; i++) {
     if (g_strv_contains(flags, argv[i])) {
       return TRUE;

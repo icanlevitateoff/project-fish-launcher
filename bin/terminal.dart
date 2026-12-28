@@ -14,8 +14,9 @@ Future<void> main(List<String> arguments) async {
   Settings.instance.load();
   Library.instance.load();
   if (await answer(arguments)) exit(0);
+  if (arguments.contains("--test")) exit(await testVersions(arguments));
   if (!arguments.contains("--host")) {
-    stderr.writeln("Without a window the launcher can only host. Try --host VERSION, or --help for more.");
+    stderr.writeln("Without a window the launcher can only host and test. Try --host VERSION, or --help for more.");
     exit(2);
   }
   final build = findVersion(valueOf(arguments, "--host"));
