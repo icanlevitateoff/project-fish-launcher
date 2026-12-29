@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/builds.dart';
+import '../core/catalog.dart';
 import '../core/downloads.dart';
 import '../core/seasons.dart';
 import '../core/settings.dart';
@@ -19,16 +20,21 @@ class DownloadPage extends StatefulWidget {
 }
 
 class _DownloadPageState extends State<DownloadPage> {
-  static final Future<List<CatalogEntry>> _catalog = CatalogEntry.load();
   String _search = "";
   SeasonFilter? _season;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-      future: _catalog,
-      builder: (context, snapshot) => ListenableBuilder(
-          listenable: Listenable.merge([Settings.instance, Downloads.instance, Library.instance]),
-          builder: (context, _) => _page(snapshot.data)));
+  void initState() {
+    super.initState();
+    Catalog.instance
+      ..load()
+      ..refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Listenable.merge([Catalog.instance, Settings.instance, Downloads.instance, Library.instance]),
+      builder: (context, _) => _page(Catalog.instance.entries));
 
   Widget _page(List<CatalogEntry>? catalog) {
     final showAll = Settings.instance.get("show_experimental", false);
@@ -90,7 +96,11 @@ class _EntryCard extends StatefulWidget {
 
 class _EntryCardState extends State<_EntryCard> {
   CatalogEntry get entry => widget.entry;
-  late DownloadSource _source = entry.sources.first;
+
+  /// The name of the chosen source. The list can change while the page is open.
+  String? _chosen;
+  DownloadSource get _source =>
+      entry.sources.firstWhere((source) => source.name == _chosen, orElse: () => entry.sources.first);
   late bool _hq = entry.hqByDefault;
 
   @override
@@ -116,7 +126,7 @@ class _EntryCardState extends State<_EntryCard> {
                         : SourceMenu(entry,
                             value: _source,
                             hq: _hq,
-                            onChanged: (source) => setState(() => _source = source),
+                            onChanged: (source) => setState(() => _chosen = source.name),
                             onHqChanged: (hq) => setState(() => _hq = hq))),
             SizedBox(height: 48, child: _action(context, download, installed != null))
           ]))

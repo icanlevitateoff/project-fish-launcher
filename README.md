@@ -4,7 +4,7 @@ Play and host Fortnite private servers on Linux and Windows. On Linux the game r
 Runtime.
 
 - **Play**: your versions as cards. Pick one, set your launch options and launch it, on your own server or someone else's.
-- **Download**: old versions. Each has a menu with the places it can come from, such as an archive or Epic's own servers, and high quality textures can be left out where they are separate.
+- **Download**: old versions. Each has a menu with the places it can come from, such as an archive or Epic's own servers, and high quality textures can be left out where they are separate. The project's own archive comes first; the launcher reads what's in it from the server.
 - **Host**: a game server, using [Project FISH MP](https://github.com/icanlevitateoff/Project-FISH-mp).
 - **Backend**: accounts and matchmaking, using [LawinServer](https://github.com/icanlevitateoff/LawinServer).
 

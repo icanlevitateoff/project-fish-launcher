@@ -3,10 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 
 import 'builds.dart';
+import 'catalog.dart';
 import 'fetch.dart';
 import 'files.dart';
 import 'linux_os.dart';
@@ -48,7 +48,6 @@ class DownloadSource {
       archive: json["archive"] == null ? null : Uri.parse(json["archive"]),
       manifest: json["manifest"],
       size: json["size"],
-      hqArchive: json["hqArchive"] == null ? null : Uri.parse(json["hqArchive"]),
       hqSize: json["hqSize"]);
 
   bool get hasHq => hqSize != null;
@@ -80,10 +79,6 @@ class CatalogEntry {
 
   /// 30.00 runs in DirectX 12 unless it was changed, and closes itself without those files
   bool get hqByDefault => compareVersions(version, "30.00") >= 0;
-
-  static Future<List<CatalogEntry>> load() async => [
-        for (final entry in jsonDecode(await rootBundle.loadString("assets/versions.json")) as List) CatalogEntry.fromJson(entry)
-      ]..sort((a, b) => compareVersions(b.version, a.version));
 }
 
 String formatSize(num bytes) {
@@ -339,7 +334,8 @@ class Downloads extends ChangeNotifier {
 
   /// Shows the unfinished downloads from last time as paused, so that they can continue
   Future<void> restore() async {
-    final catalog = {for (final entry in await CatalogEntry.load()) entry.version: entry};
+    await Catalog.instance.load();
+    final catalog = {for (final entry in Catalog.instance.entries!) entry.version: entry};
     for (final MapEntry(key: version, value: saved) in _saved.entries) {
       final entry = catalog[version];
       // Before there was a choice, only the folder was saved, and Epic's servers came first
