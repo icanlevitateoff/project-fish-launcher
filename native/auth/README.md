@@ -14,6 +14,8 @@ equivalent), like Sinum. Differences:
   a string referenced from another function first doesn't break the hook.
 - Failures go to `%TEMP%\FishMP\auth.log` (inside the Proton prefix on Linux)
   instead of a Memcury message box.
+- Sinum keeps the game from closing itself and turns off its "unsafe environment" check.
+  Both are left out: we don't disable the game's own protection.
 - Our strings are allocated on our own heap, so FMemory::Realloc isn't needed.
 - `SetURL`'s vtable slot is looked up by its code (`src/slots.h`), separately for the
   game and the EOS SDK. It's 10 up to 27.11 but 13 in 30.00's game, where 10 is the

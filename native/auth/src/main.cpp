@@ -169,68 +169,6 @@ namespace
 		return nullptr;
 	}
 
-	void PatchReturn(uintptr_t Address, const char* Name)
-	{
-		if (Address && Scanner::WriteByte(Address, 0xC3))
-			Log::Write("Patched %s at +0x%llx", Name, (unsigned long long)ModuleOffset((uintptr_t)GetModuleHandleW(nullptr), Address));
-	}
-
-	// Sinum's Core::Init: keep the game from exiting when it isn't connected to a server
-	void PatchRequestExit(uintptr_t Module)
-	{
-		PatchReturn(Scanner::FindPattern(Module, "48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC 20 33 DB 0F B6 F9 80 3D ? ? ? ? ? 48 8B F2 72 27 48 85 D2 48 8D 05"), "RequestExit (24.40)");
-		PatchReturn(Scanner::FindPattern(Module, "88 4C 24 08 53 48 83 EC 20 80 3D ? ? ? ? ? 8A D9 72 0A 4C 8D 4C 24"), "RequestExit (22.30, 23.50)");
-
-		// S16 and above: RequestExitWithStatus jumps to the real implementation
-		auto Strings = Scanner::FindWideStrings(Module, L"FPlatformMisc::RequestExitWithStatus(%i, %i)");
-		if (Strings.empty())
-			return;
-
-		auto References = Scanner::FindRipReferences(Module, Strings[0]);
-		if (References.empty())
-			return;
-
-		auto Cursor = reinterpret_cast<uint8_t*>(References[0]);
-		uint8_t* Push = nullptr;
-		for (int i = 1; i < 200 && !Push; i++)
-		{
-			if (Cursor[-i] == 0x57)
-				Push = Cursor - i;
-		}
-		if (!Push)
-			return;
-
-		uint8_t* Jump = nullptr;
-		for (int i = 1; i < 15 && !Jump; i++)
-		{
-			if (Push[-i] == 0xE9)
-				Jump = Push - i;
-		}
-		if (!Jump)
-			return;
-
-		PatchReturn(reinterpret_cast<uintptr_t>(Jump + 6), "RequestExitWithStatus");
-
-		auto Unsafe = Scanner::FindWideStrings(Module, L"UnsafeEnvironment_Title");
-		if (Unsafe.empty())
-			return;
-
-		auto UnsafeReferences = Scanner::FindRipReferences(Module, Unsafe[0]);
-		if (UnsafeReferences.empty())
-			return;
-
-		auto Code = reinterpret_cast<uint8_t*>(UnsafeReferences[0]);
-		for (int i = 1; i < 200; i++)
-		{
-			if (Code[-i] == 0x0F && Code[-i + 1] == 0x84)
-			{
-				if (Scanner::WriteByte(reinterpret_cast<uintptr_t>(Code - i + 1), 0x85))
-					Log::Write("Patched the unsafe environment check");
-				break;
-			}
-		}
-	}
-
 	DWORD WINAPI Main(LPVOID)
 	{
 		const auto Module = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -265,8 +203,6 @@ namespace
 			Sleep(250);
 		}
 		Sleep(2500);
-
-		PatchRequestExit(Module);
 
 		const std::vector<Candidate> GameCandidates = {
 			{ L"STAT_FCurlHttpRequest_ProcessRequest", { { 0x4C, 0x8B, 0xDC }, { 0x40, 0x53, 0x55 }, { 0x48, 0x8B, 0xC4 } }, 200 },

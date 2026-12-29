@@ -32,9 +32,6 @@ namespace Scanner
 	// Every 8-byte aligned pointer to Target in non-executable sections (vtable slots)
 	std::vector<uintptr_t> FindPointerReferences(uintptr_t Module, uintptr_t Target);
 
-	// "48 8B ? ?" style pattern in executable sections, 0 if not found
-	uintptr_t FindPattern(uintptr_t Module, const char* Pattern);
-
 	// Start of the function that contains Address, from .pdata (follows chained unwind info), 0 if unknown
 	uintptr_t FunctionStart(uintptr_t Address);
 
@@ -45,5 +42,4 @@ namespace Scanner
 	uintptr_t ScanBackwards(uintptr_t Address, const std::vector<std::vector<uint8_t>>& Prologues, int Limit);
 
 	bool WritePointer(uintptr_t Slot, void* Value);
-	bool WriteByte(uintptr_t Address, uint8_t Value);
 }
