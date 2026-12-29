@@ -49,6 +49,7 @@ jobs:
           path: |
             build/tools/fish-broker.exe
             build/tools/sinum.dll
+            build/tools/tellurium.dll
           if-no-files-found: error
 
   linux-packages:

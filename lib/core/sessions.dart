@@ -311,7 +311,7 @@ class Session extends ChangeNotifier {
       }
       _processes.add(game);
       _watch(game, run, dll);
-      await game.inject(File(path.join(toolsDirectory.path, "sinum.dll")));
+      await game.inject(File(path.join(toolsDirectory.path, settings.signInDllFile)));
       if (run == _run && state == SessionState.preparing) _set(SessionState.signingIn, "Loading and signing in");
     } catch (error) {
       if (run == _run) await stop(reason: "$error", failure: true);

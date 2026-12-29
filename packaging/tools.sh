@@ -14,8 +14,9 @@ mkdir -p "$tools"
 if command -v x86_64-w64-mingw32-gcc >/dev/null; then
   make -C "$root/native/broker"
   make -C "$root/native/auth"
-elif [ ! -f "$tools/fish-broker.exe" ] || [ ! -f "$tools/sinum.dll" ]; then
-  echo "mingw-w64 is missing, and build/tools doesn't have fish-broker.exe and sinum.dll" >&2
+  make -C "$root/native/tellurium"   # TEMPORARY sign-in DLL experiment
+elif [ ! -f "$tools/fish-broker.exe" ] || [ ! -f "$tools/sinum.dll" ] || [ ! -f "$tools/tellurium.dll" ]; then
+  echo "mingw-w64 is missing, and build/tools doesn't have fish-broker.exe, sinum.dll and tellurium.dll" >&2
   exit 1
 fi
 
@@ -42,3 +43,4 @@ if [ "$(uname -s)" = Linux ]; then
   install -m644 "$root/build/$name/LICENSE" "$tools/node.LICENSE"
 fi
 cp "$root/native/auth/"LICENSE* "$tools/"
+cp "$root/native/tellurium/LICENSE.Tellurium" "$root/native/tellurium/NOTICE.md" "$tools/"   # TEMPORARY

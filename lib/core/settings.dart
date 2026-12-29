@@ -83,6 +83,11 @@ class Settings extends ChangeNotifier {
   bool get developerMode => get("developer_mode", false);
   String get gameServerDll => get("game_server_dll", "");
 
+  /// TEMPORARY experiment: which login-redirect DLL the game gets.
+  /// "auth" is Project FISH's own (a Sinum fork), "tellurium" is plooshi/Tellurium.
+  String get signInDll => get("sign_in_dll", "auth");
+  String get signInDllFile => signInDll == "tellurium" ? "tellurium.dll" : "sinum.dll";
+
   int _port(String key, int fallback) {
     final value = int.tryParse(get(key, "$fallback"));
     return value == null || value < 1 || value > 65535 ? fallback : value;

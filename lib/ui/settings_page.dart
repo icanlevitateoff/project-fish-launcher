@@ -42,6 +42,15 @@ class SettingsPage extends StatelessWidget {
                   Section(title: "Developer", children: [
                     const SettingSwitch("developer_mode",
                         label: "Developer mode", help: "Detailed logs, and the newest development build of the game server."),
+                    ListenableBuilder(
+                        listenable: Settings.instance,
+                        builder: (context, _) => Labeled(
+                            label: "Sign-in DLL (experiment)",
+                            help: "Which login redirect to inject. Temporary, for comparing which versions reach sign-in and a loaded server map.",
+                            child: Choice<String>(
+                                options: const {"auth": "Project FISH", "tellurium": "Tellurium"},
+                                value: Settings.instance.signInDll,
+                                onChanged: (value) => Settings.instance.set("sign_in_dll", value)))),
                     SettingField("game_server_dll",
                         label: "Game server DLL",
                         help: "Empty downloads Project FISH's own and keeps it up to date.",
