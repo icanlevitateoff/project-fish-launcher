@@ -12,6 +12,7 @@ fish-legendary --manifest <file or url> --base-url <chunk url> [--base-url <mirr
 
 - `{"type": "progress", "progress": 41.5, "speed": 73400320, "eta": 610}` (percent, bytes/s, seconds)
 - `{"type": "done"}` or `{"type": "error", "message": "..."}`
+- `--without-hq` leaves out the high quality textures and DirectX 12 shaders, about half of a newer build.
 - `--check` only checks that every chunk still exists, without downloading.
 - Closing stdin or killing it stops the download with all of its processes. Running it again with the same folder
   resumes it.

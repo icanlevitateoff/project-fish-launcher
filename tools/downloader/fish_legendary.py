@@ -7,6 +7,7 @@ import json
 import logging
 import multiprocessing
 import os
+import re
 import select
 import shutil
 import signal
@@ -30,6 +31,8 @@ from legendary.models.manifest import Manifest
 MIB = 1024 * 1024
 RESUME_FILE = '.fish-legendary.resume'
 PREFLIGHT_SAMPLES = 64
+# High quality textures ("optional") and DirectX 12 shaders. The game runs without them.
+HQ_FILE = re.compile(r'(optional|sm6)[^/]*\.\w+$', re.IGNORECASE)
 # A worker reports a chunk as failed after 7 attempts (about a minute), and Legendary then hands it out again, forever
 MAX_CHUNK_FAILURES = 3
 
@@ -121,6 +124,13 @@ def load_manifest(source):
             if windows.drive or windows.root or '..' in windows.parts or PurePosixPath(name).is_absolute():
                 raise DownloadError(f'The manifest has an unsafe path: {name}')
     return manifest
+
+
+def leave_hq_out(manifest):
+    files, chunks = manifest.file_manifest_list, manifest.chunk_data_list
+    files.elements = [file for file in files.elements if not HQ_FILE.search(file.filename)]
+    needed = {part.guid_num for file in files.elements for part in file.chunk_parts}
+    chunks.elements = [chunk for chunk in chunks.elements if chunk.guid_num in needed]
 
 
 def missing_chunks(base_url, chunks):
@@ -277,6 +287,8 @@ def stdin_closed():
 
 def run(args):
     manifest = load_manifest(args.manifest)
+    if args.without_hq:
+        leave_hq_out(manifest)
     base_url = pick_base_url(manifest, [url.rstrip('/') for url in args.base_url], args.check)
     if args.check:
         return True
@@ -306,6 +318,8 @@ def main():
     parser.add_argument('--base-url', required=True, action='append', help='where the chunks are; repeat for mirrors')
     parser.add_argument('--output', help='folder to install to')
     parser.add_argument('--check', action='store_true', help='only check that every chunk still exists')
+    parser.add_argument('--without-hq', action='store_true',
+                        help='leave out the high quality textures and DirectX 12 shaders')
     args = parser.parse_args()
     if not args.check and not args.output:
         parser.error('--output is required')

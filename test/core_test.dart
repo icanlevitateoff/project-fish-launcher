@@ -162,7 +162,7 @@ void main() {
   });
 
   test("only versions above 30.00 and those with Byfron are experimental", () {
-    bool experimental(String version) => CatalogEntry(version, Uri(), null).experimental;
+    bool experimental(String version) => CatalogEntry(version, const []).experimental;
     expect(["1.8", "9.41", "26.30", "30.00"].any(experimental), isFalse);
     expect(["21.20", "22.20", "30.10", "31.00", "40.00"].every(experimental), isTrue);
   });
@@ -251,7 +251,7 @@ void main() {
   });
 
   test("a manifest is a name in the usual archive or a full address", () {
-    String? address(String? manifest) => CatalogEntry("1.0", Uri(), manifest).manifestAddress;
+    String? address(String? manifest) => DownloadSource("Epic Games", manifest: manifest).manifestAddress;
     expect(address(null), null);
     expect(address("abc"), allOf(startsWith("https://"), endsWith("/abc.manifest")));
     expect(address("https://example.com/abc.manifest"), "https://example.com/abc.manifest");
@@ -268,7 +268,19 @@ void main() {
     expect(entries.length, greaterThan(150));
     expect(entries.map((entry) => entry["version"]).toSet().length, entries.length);
     for (final entry in entries) {
-      expect(Uri.parse(entry["archive"]).scheme, "https");
+      final sources = CatalogEntry.fromJson(entry).sources;
+      expect(sources, isNotEmpty);
+      // FISH's order. The others can follow in any.
+      const order = ["Reboot", "Epic Games"];
+      final first = sources.map((source) => source.name).where(order.contains).toList();
+      expect(first, order.where(first.contains));
+      expect(sources.take(first.length).map((source) => source.name), first);
+      expect(sources.map((source) => source.partialName).toSet(), hasLength(sources.length));
+      for (final source in sources) {
+        expect(source.archive?.scheme ?? Uri.parse(source.manifestAddress!).scheme, "https");
+        expect(source.manifest != null && source.archive != null, isFalse);
+        expect(source.size, greaterThan(1000000000));
+      }
     }
   });
 
