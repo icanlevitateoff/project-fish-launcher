@@ -24,6 +24,11 @@ Build flags add `-fpermissive` (MSVC allows an implicit function-pointer-to-void
 conversion that GCC warns on) and force-include `<cstdio> <cstring> <algorithm>
 <cstdint>` (MSVC pulls these in through its own headers).
 
-Options.h is left at Tellurium's defaults: backend `http://127.0.0.1:3551`, URL set
-`Default`, memory-leak fix on, and `bHasPushWidget` off (so it does NOT patch the
-game's exit or environment-security checks).
+Options.h, server-test config (FISH, 2026-12-29): backend `http://127.0.0.1:3551`,
+URL set `Default`, memory-leak fix on, and **`bHasPushWidget` ON** so Tellurium
+patches the game's exit and environment-security checks and a listen server stays
+up (matching what Reboot's recommended Tellurium does for 20.00+). Left OFF:
+`ManualMapping` (we inject normally, not via a manual mapper, so turning it on
+would stop the DLL initialising) and `UseBackendParam` (reshapes the backend URL
+for the Phoenix/Paradise launcher, which would break sign-in against our backend).
+`Console` is off.
