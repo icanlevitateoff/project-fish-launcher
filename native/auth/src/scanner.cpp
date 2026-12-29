@@ -92,6 +92,45 @@ namespace Scanner
 		return Result;
 	}
 
+	uintptr_t FindPattern(uintptr_t Module, const char* Pattern)
+	{
+		std::vector<int> Bytes;
+		for (auto Cursor = Pattern; *Cursor;)
+		{
+			if (*Cursor == ' ')
+			{
+				Cursor++;
+			}
+			else if (*Cursor == '?')
+			{
+				Bytes.push_back(-1);
+				while (*Cursor == '?')
+					Cursor++;
+			}
+			else
+			{
+				Bytes.push_back(static_cast<int>(strtoul(Cursor, const_cast<char**>(&Cursor), 16)));
+			}
+		}
+
+		for (const auto& Section : GetSections(Module))
+		{
+			if (!Section.Executable || Section.Size < Bytes.size())
+				continue;
+
+			auto Data = reinterpret_cast<const uint8_t*>(Section.Start);
+			for (size_t i = 0; i + Bytes.size() <= Section.Size; i++)
+			{
+				size_t k = 0;
+				while (k < Bytes.size() && (Bytes[k] == -1 || Data[i + k] == Bytes[k]))
+					k++;
+				if (k == Bytes.size())
+					return Section.Start + i;
+			}
+		}
+		return 0;
+	}
+
 	uintptr_t FunctionStart(uintptr_t Address)
 	{
 		DWORD64 ImageBase = 0;
@@ -144,6 +183,19 @@ namespace Scanner
 		*reinterpret_cast<void**>(Slot) = Value;
 		DWORD Ignored;
 		VirtualProtect(reinterpret_cast<LPVOID>(Slot), sizeof(void*), Protection, &Ignored);
+		return true;
+	}
+
+	bool WriteByte(uintptr_t Address, uint8_t Value)
+	{
+		DWORD Protection;
+		if (!VirtualProtect(reinterpret_cast<LPVOID>(Address), 1, PAGE_EXECUTE_READWRITE, &Protection))
+			return false;
+
+		*reinterpret_cast<uint8_t*>(Address) = Value;
+		DWORD Ignored;
+		VirtualProtect(reinterpret_cast<LPVOID>(Address), 1, Protection, &Ignored);
+		FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<LPCVOID>(Address), 1);
 		return true;
 	}
 }
