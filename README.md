@@ -12,13 +12,19 @@ Runtime.
 
 ### Versions that aren't supported
 
-- **21.20 to 22.20** are protected by Byfron, an anti-cheat that encrypts the game and closes it under Wine.
+- **21.20 to 22.20** are protected by Byfron's Hyperion, an anti-tamper that encrypts the game and closes it
+  under Wine.
 - **Everything above 30.00** checks that Epic's own launcher started it, with EasyAntiCheat. 32.11, for example, only says
   "Please launch the game through Epic Games Launcher".
 
-Both keep our game server from working. We don't bypass a game's protection, and we don't ship or support
-patched executables. The launcher marks these versions and says why, but it doesn't stop you from trying them. We'd only
-consider support that works with completely stock game files.
+Both keep our game server from working. The launcher marks these versions and says why. We don't ship or support
+patched executables.
+
+This project's absolute maximum scope for official support is v30.00, the start of Chapter 5, Season 3. This is because
+of extra measures introduced in newer versions that affect our ability to work on this project without tampering with
+EasyAntiCheat, which is a boundary like Hyperion that we will never cross. We won't explicitly block launches but we
+also will not accept patches to our project, nor will we allow discussion of those patches in any of our communication
+channels.
 
 ### Hosting without a screen
 

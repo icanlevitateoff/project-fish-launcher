@@ -53,9 +53,9 @@ int compareVersions(String first, String second) {
 
 const String kNewestSupportedVersion = "30.00";
 
-/// Epic packed the game with Byfron from 21.20 until 22.30. It encrypts the game's code, so nothing can be loaded
-/// into it, and it closes the game under Wine.
-const String kByfronReason = "Versions 21.20 to 22.20 are protected by Byfron, an anti-cheat that keeps them from running with this launcher. "
+/// Epic packed the game with Byfron's Hyperion from 21.20 until 22.30. It encrypts the game's code, so
+/// nothing can be loaded into it, and it closes the game under Wine.
+const String kByfronReason = "Versions 21.20 to 22.20 are protected by Byfron's Hyperion, an anti-tamper that keeps them from running with this launcher. "
     "Older versions and those from 22.30 on don't have it.";
 
 /// Seen on 32.11, which asks to be launched through the Epic Games Launcher
