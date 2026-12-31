@@ -13,7 +13,7 @@ body:
     attributes:
       label: Launcher version
       description: It's at the bottom of the Settings page.
-      placeholder: "1.0.0-b12"
+      placeholder: "1.0.0-b13"
     validations:
       required: true
   - type: input

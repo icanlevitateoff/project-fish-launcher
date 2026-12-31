@@ -60,7 +60,7 @@ class _DownloadPageState extends State<DownloadPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: [
           const SettingSwitch("show_experimental",
               label: "Experimental/Unsupported versions",
-              help: "Show 21.20 to 22.20 and everything above $kNewestSupportedVersion. Anti-cheat keeps them from running with this launcher."),
+              help: "Show 21.20 to 22.20 and everything above $kNewestSupportedVersion. Anti-tamper or anti-cheat keeps them from running with this launcher."),
           if (catalog != null) Expanded(child: _versions(catalog, offered, season))
         ]));
   }
